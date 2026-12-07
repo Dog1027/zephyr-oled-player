@@ -1,0 +1,64 @@
+/* Devicetree overlay for esp32c3_supermini.
+ * Zephyr picks boards/<board>_<qualifiers>.overlay automatically;
+ * when a board overlay exists, app.overlay is NOT used.
+ *
+ * Pin map (see README):
+ *   SH1106 SPI : SCK=GPIO4 MOSI=GPIO3 CS=GPIO2 DC=GPIO1 RST=GPIO0
+ *   Touch A (fwd, hold to play)   : SEND=GPIO5 SENSE=GPIO6
+ *   Touch B (rev, hold to reverse): SEND=GPIO21 SENSE=GPIO20
+ *   (UART0 pins; uart0 is disabled by the board, console is USB-Serial-JTAG)
+ */
+
+#include <zephyr/dt-bindings/pinctrl/esp32c3-pinctrl.h>
+
+/ {
+	chosen {
+		zephyr,display = &sh1106;
+	};
+
+	/* RC touch keys: read with GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), <prop>) */
+	zephyr,user {
+		touch-fwd-send-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+		touch-fwd-sense-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+		touch-rev-send-gpios = <&gpio0 21 GPIO_ACTIVE_HIGH>;
+		touch-rev-sense-gpios = <&gpio0 20 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&pinctrl {
+	/* The board default puts SPI2 on GPIO4-7, which collides with the touch keys. */
+	spim2_oled: spim2_oled {
+		group1 {
+			pinmux = <SPIM2_SCLK_GPIO4>,
+				 <SPIM2_CSEL_GPIO2>;
+		};
+
+		group2 {
+			pinmux = <SPIM2_MOSI_GPIO3>;
+			output-low;
+		};
+	};
+};
+
+&spi2 {
+	pinctrl-0 = <&spim2_oled>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	sh1106: sh1106@0 {
+		compatible = "sinowealth,sh1106";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+		data-cmd-gpios = <&gpio0 1 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+		width = <128>;
+		height = <64>;
+		segment-offset = <2>;
+		page-offset = <0>;
+		display-offset = <0>;
+		multiplex-ratio = <63>;
+		segment-remap;
+		com-invdir;
+		prechargep = <0x22>;
+	};
+};

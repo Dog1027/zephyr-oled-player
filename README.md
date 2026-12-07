@@ -1,129 +1,204 @@
-# Zephyr App Template
+# ESP32-C3 SuperMini 單色逐格動畫播放器（SH1106 + RC 觸控）
 
-A minimal Zephyr application template. It uses the west T2 (star) topology — this repo is the
-manifest repository, so each project has its own workspace and pins its own Zephyr version —
-with a dev container for the toolchain and [just](https://just.systems) for
-build / flash / monitor.
+本專案以 **Zephyr RTOS** 在 **ESP32-C3 SuperMini** 上驅動 **SH1106（128x64 單色 OLED，SPI）**，搭配兩組**電阻 RC 充放電 + 鋁箔紙觸控按鍵**（隔 1mm 塑膠），以輕量逐格播放器（不使用 LVGL）實現約 **30 秒（30 FPS，共 900 幀）** 的播放控制：**按住 A 鍵順播、按住 B 鍵逆播，放開即停**。
 
-## Layout
+**目前進度**：board 設定（`esp32c3_supermini`）、SPI／SH1106 devicetree、觸控腳位已完成並可編譯；播放器、觸控與轉檔工具尚待實作（下文標示「待實作」）。
 
+---
+
+## 1. 系統架構與設計決策
+
+* **不導入 LVGL**：需求只有逐格播放與順播／逆播，自建輕量播放狀態機（`frame_idx` + `dir`）即可，框架開銷小，邊界與幀率也容易精準控制。
+* **使用 Zephyr 內建 SH1106 驅動**：Zephyr 的 `ssd1306` 驅動支援 `sinowealth,sh1106` compatible（含 Column 偏移設定），透過標準 display API（`display_write()`）輸出，不需自寫 SPI 驅動。腳位與面板參數都在 devicetree overlay 中設定。
+* **動畫存放位置**：128x64 單色（1-bit）每幀 `1024 Bytes`，30 FPS × 30 秒 = 900 幀 ≈ `900 KB`。圖格放在 Flash（`const` 陣列，跟韌體一起燒錄），不佔用 SRAM（ESP32-C3 共 400 KB）。
+  * 容量：SuperMini 為 4 MB Flash，Zephyr 預設分區表的 app 分區（`slot0_partition`）為 `1792 KB`；目前韌體約 `137 KB`，加上 900 KB 圖格仍有餘裕。
+  * 傳輸：ESP32-C3 的 SPI DMA 只能存取內部 RAM，每幀先 `memcpy` 到 1 KB 的 RAM 緩衝區，再呼叫 `display_write()`。
+* **SH1106 顯示特性**：
+  * 內部顯存為 132x64，面板取中間 128x64，起始 Column 需 `+2` 偏移（overlay 中的 `segment-offset = <2>`）。
+  * 只支援 Page Addressing：共 8 個 Page，每頁 128 欄 × 8 像素（128 Bytes/頁）；每個 Byte 代表垂直 8 點，Bit 0（LSB）在頁頂、Bit 7（MSB）在頁底。Zephyr 中對應 `SCREEN_INFO_MONO_VTILED`，預設像素格式 `PIXEL_FORMAT_MONO01`（`1` = 亮）。
+* **RC 電容式觸控**：ESP32-C3 沒有觸控周邊，因此**每顆鍵**用兩個 GPIO 加一顆高阻值電阻（建議 `1MΩ ~ 4.7MΩ`），量測電極的充電時間；手指靠近時電容變大、充電變慢。鋁箔電極貼於 1mm 塑膠內側（建議面積 `1.5cm × 1.5cm ~ 2cm × 2cm`），用薄雙面膠平整貼合，避免空氣層，並遠離金屬與 GND 走線。
+
+---
+
+## 2. 硬體腳位配置（ESP32-C3 SuperMini）
+
+SuperMini 兩側腳位（USB 端起算）：一側依序為 `5V`、`GND`、`3V3`、`GPIO4`、`GPIO3`、`GPIO2`、`GPIO1`、`GPIO0`；另一側依序為 `GPIO5`、`GPIO6`、`GPIO7`、`GPIO8`、`GPIO9`、`GPIO10`、`GPIO20`、`GPIO21`。螢幕用一側的 `GPIO0 ~ GPIO4`；觸控 A 鍵用另一側最上面的 `GPIO5`/`GPIO6`，B 鍵用最下面的 `GPIO20`/`GPIO21`。
+
+> **注意**
+> * **Strapping Pin**：`GPIO2`、`GPIO8`（板載藍色 LED）、`GPIO9`（BOOT 鍵）。`GPIO8`、`GPIO9` 不使用；`GPIO2` 用作 SPI `CS`，因為 CS 閒置為高電位，正好符合 `GPIO2` 開機時須為高電位的要求。**`GPIO2` 須外加 `10kΩ` 上拉到 `3V3`**，確保開機與重置期間維持高電位，也讓螢幕在韌體初始化前保持未選取。
+> * **`UART0`**（`GPIO20`、`GPIO21`）不當序列埠用（本板 console 走原生 USB-Serial-JTAG），改給 B 鍵使用，見下方說明。
+> * `GPIO4 ~ GPIO7` 也是外部 JTAG 腳位，當 GPIO 使用後無法接外部 JTAG 除錯器；USB 內建 JTAG 不受影響。
+> * board 預設把 SPI2 放在 `GPIO4 ~ GPIO7`，會和觸控鍵衝突；`app/boards/esp32c3_supermini.overlay` 已改寫 SPI2 腳位。
+
+### SPI SH1106 螢幕（`GPIO0 ~ GPIO4` 側）
+
+| 訊號 / 功能 | ESP32-C3 腳位 | 說明 |
+| :--- | :--- | :--- |
+| **SPI `SCK` (`SCL`/`D0`)** | `GPIO4` | SPI 時脈（8 MHz） |
+| **SPI `MOSI` (`SDA`/`D1`)** | `GPIO3` | SPI 資料輸出 |
+| **SPI `CS`** | `GPIO2` | 片選，**外加 10kΩ 上拉至 3V3**（模組沒有 `CS` 腳位時可不接） |
+| **`DC` (`RS`)** | `GPIO1` | 指令／資料切換 |
+| **`RST` (`RES`)** | `GPIO0` | 硬體重置（低電位有效） |
+| **電源 / 地線** | `3V3` / `GND` | 建議在模組端並聯 `10µF` + `100nF` 電容 |
+
+### RC 觸控按鍵（每鍵 2 個相鄰 GPIO + 1 顆電阻 + 鋁箔電極）
+
+| 按鍵 | `SEND` | `SENSE` | devicetree 屬性（`zephyr,user`） |
+| :--- | :--- | :--- | :--- |
+| **A 鍵（順播）** | `GPIO5` | `GPIO6` | `touch-fwd-send-gpios` / `touch-fwd-sense-gpios` |
+| **B 鍵（逆播）** | `GPIO21` | `GPIO20` | `touch-rev-send-gpios` / `touch-rev-sense-gpios` |
+
+接線（兩鍵相同，電極接在 `SENSE` 端）：
+
+```text
+SEND  ──【1MΩ ~ 4.7MΩ】──┬── 鋁箔電極（1mm 塑膠內側）
+SENSE ───────────────────┘
 ```
-.
-├── .devcontainer/
-│   ├── devcontainer.json      # Workspace volume, host /dev mount for serial ports
-│   ├── Dockerfile             # zephyr-build image + just
-│   └── setup-west.sh          # west init -l / update / blobs fetch (runs on container create)
-├── app/                       # Zephyr application
-│   ├── boards/                # Board-specific files, applied automatically by Zephyr
-│   │   └── esp32_devkitc_procpu.overlay
-│   ├── include/               # Application headers
-│   ├── src/main.c
-│   ├── CMakeLists.txt         # Add new sources to target_sources()
-│   ├── Kconfig                # Application options (CONFIG_APP_*)
-│   ├── prj.conf               # Common Kconfig settings
-│   └── VERSION                # Application version -> <zephyr/app_version.h>
-├── west.yml                   # West manifest: Zephyr revision + modules (name-allowlist)
-├── zephyr.just                # Shared, board-agnostic recipes
-└── justfile                   # Per-project settings: board, port, baud, flash/monitor
+
+> **B 鍵使用 `UART0` 腳位（`GPIO20` RX / `GPIO21` TX）**：本板 console 走 USB-Serial-JTAG，board 設定已停用 `UART0`，兩腳可當一般 GPIO，且不是 Strapping Pin、沒有接板載元件。唯一影響是晶片 ROM 開機時一定會從 `GPIO21` 輸出幾毫秒的開機訊息，因此讓 `GPIO21` 當 `SEND`（本來就是輸出）、`GPIO20` 當 `SENSE`；有 1MΩ 限流，不會損壞，且韌體開始量測時 ROM 早已印完。代價是不能再從 `UART0` 外接 USB 轉序列埠看 log。
+
+---
+
+## 3. 軟體模組與播放邏輯
+
+```text
+app/
+├── boards/
+│   └── esp32c3_supermini.overlay  # SPI2 腳位、SH1106 節點、觸控 GPIO
+├── include/
+│   ├── anim_frames.h               # [待實作] extern 宣告、FRAME_COUNT、FRAME_SIZE
+│   └── touch_rc.h                  # [待實作]
+├── src/
+│   ├── main.c                      # [待實作] 30 FPS 節拍排程與播放狀態機
+│   ├── touch_rc.c                  # [待實作] RC 充電時間量測、平均、基準線、去抖動
+│   └── anim_frames.c               # [待實作] 圖格陣列定義（內容由 assets/anim.bin 產生）
+├── assets/
+│   └── anim.bin                    # [待產生] 轉檔輸出，900 × 1024 Bytes
+├── CMakeLists.txt                  # 新增的 .c 須加入 target_sources()
+└── prj.conf
+tools/
+└── video2frames.py                 # [待實作] 影片 → anim.bin
 ```
 
-> **Note:** if `app/boards/<board>.overlay` exists, Zephyr does **not** use `app.overlay`.
+* 圖格資料**只在 `anim_frames.c` 定義一次**，`anim_frames.h` 只放 `extern` 宣告，避免多個檔案 include 時重複定義 900 KB 陣列。
+* 不把 900 KB 資料寫成 C 原始碼（約 5 MB 文字），改由 CMake 在建置時把 `anim.bin` 轉成 include 檔：
 
-## Requirements
+  ```cmake
+  # app/CMakeLists.txt
+  generate_inc_file_for_target(app
+    ${CMAKE_CURRENT_SOURCE_DIR}/assets/anim.bin
+    ${ZEPHYR_BINARY_DIR}/include/generated/anim.bin.inc)
+  ```
 
-- Podman (rootless). The container uses `--group-add=keep-groups` for serial port access,
-  which Docker does not support; for Docker, replace it in `.devcontainer/devcontainer.json`
-  with `--group-add=dialout` (or your distro's serial group).
-- VS Code with the Dev Containers extension (or the `devcontainer` CLI),
-  configured to use Podman (`"dev.containers.dockerPath": "podman"`)
+  ```c
+  /* app/src/anim_frames.c */
+  #include "anim_frames.h"
 
-The Zephyr SDK, west and just are all provided by the container.
+  const uint8_t anim_frames[] = {
+  #include "anim.bin.inc"
+  };
+  const size_t anim_frame_count = sizeof(anim_frames) / FRAME_SIZE;
+  ```
 
-## Getting started
+### 觸控量測（`touch_rc.c`）
 
-1. Open the repo in VS Code and choose **Reopen in Container**.
+1. `SEND` 拉低放電，等待電極放完電。
+2. 鎖中斷，`SEND` 拉高並開始計時（`k_cycle_get_32()`），輪詢直到 `SENSE` 讀到高電位，得到充電時間。
+3. 每次讀值取多次量測的平均；未觸摸時以慢速移動平均追蹤**基準線**（補償溫濕度漂移）。
+4. 讀值超過「基準線 + 門檻」判定按下，低於「基準線 + 門檻 × 遲滯比例」判定放開；連續 N 次相同才改變狀態（去抖動）。
+5. 對主迴圈提供兩鍵**目前是否按住**的狀態（`touch_rc_is_pressed(key)`），由播放迴圈每個幀週期讀取。
 
-2. On first creation, `setup-west.sh` runs `west init -l`, `west update` and
-   `west blobs fetch`. This takes a while.
+### 播放狀態機
 
-3. Set the serial port in `justfile` (`port`). The host's `/dev` is mounted live at
-   `/host/dev` inside the container, so use a `/host/dev/...` path, preferably the stable
-   `/host/dev/serial/by-id/...` one (list them with `ls /host/dev/serial/by-id/`).
-   The default is `/host/dev/ttyUSB0`. For a one-off override: `just port=/host/dev/ttyACM0 flash`.
+採「**按住才播**」：A 鍵按住順播、B 鍵按住逆播，放開即停在目前幀。
 
-   > Boards with a USB-UART bridge (CP210x / CH340, e.g. ESP32-DevKitC) appear as
-   > `ttyUSB*`. Chips with native USB-Serial-JTAG (ESP32-C3 / S3 / C6, ...) appear as
-   > `ttyACM*`, so the `ttyUSB0` default won't find them.
+* **狀態變數**：
+  * `int16_t frame_idx`：目前幀索引（`0` ~ `FRAME_COUNT - 1`）。
+  * `int8_t dir`：`+1` 順播、`-1` 逆播、`0` 暫停；每個幀週期依按鍵狀態重新決定。
+* **開機**：顯示第 `0` 幀，`dir = 0`。
+* **每個幀週期依兩鍵目前狀態決定 `dir`**：
 
-   > Because `/dev` is mounted live, the board can be plugged in after the container starts,
-   > and USB-native ports that re-enumerate after a reset keep working. This exposes all host
-   > device nodes to the container; access is limited to what your host user can open.
+  | A 鍵（順播） | B 鍵（逆播） | `dir` | 行為 |
+  | :--- | :--- | :--- | :--- |
+  | 按住 | 放開 | `+1` | 往後播放 |
+  | 放開 | 按住 | `-1` | 往前倒轉 |
+  | 放開 | 放開 | `0` | 停在目前幀 |
+  | 按住 | 按住 | `0` | 停在目前幀（避免來回抖動） |
 
-## West workspace
+* **頭尾邊界**：按住 A 播到最後一幀、或按住 B 倒轉到第 `0` 幀時，停在該幀不循環；持續按住也不會再動，改按另一鍵即可往回播。
+* **幀更新（30 FPS ≈ 33.3 ms，用 `k_timer` 週期觸發）**：每週期先讀兩鍵狀態決定 `dir`，`dir != 0` 且未到邊界時 `frame_idx += dir`。只有幀改變時才把該幀複製到 RAM 緩衝區並 `display_write()`。8 MHz SPI 送一幀約 1.1 ms，遠低於 33 ms 的幀間隔。
+* **反應延遲**：觸控去抖動（連續 N 次判定）會讓按下和放開各延遲幾個量測週期；N 要在「不誤觸」和「放開後不多播幾幀」之間取捨。
 
-Each project has its own workspace. Inside the container, `/workdir` is that workspace, stored
-in a per-project named volume (`<repo folder name>-west`) so it survives container rebuilds.
-The repo is bind-mounted into it and is the manifest repository:
+---
 
+## 4. 影片轉檔與素材產出流程（`tools/video2frames.py`，待實作）
+
+1. **前處理與抽幀**（ffmpeg）：轉為恆定 `30 fps`，等比縮放後裁切成 `128x64`（2:1），轉灰階，最多取 900 幀：
+
+   ```sh
+   ffmpeg -i input.mp4 \
+     -vf "fps=30,scale=128:64:force_original_aspect_ratio=increase,crop=128:64,format=gray" \
+     -frames:v 900 -f rawvideo frames.gray
+   ```
+
+2. **二值化**：固定門檻或 Floyd–Steinberg 抖色（細節較多，但幀間雜訊也較多，可兩種都試）。
+3. **打包成 SH1106 Page 格式**：每幀依序輸出 Page 0 ~ 7、每頁 Column 0 ~ 127，每個 Byte 的 Bit `b` = 像素 `(x, 8 × page + b)`，`1` = 亮。全部幀串接寫入 `app/assets/anim.bin`（大小須為 1024 的整數倍）。
+
+---
+
+## 5. 開發環境與建置
+
+使用 Podman dev container 提供工具鏈（Zephyr SDK、west、just），並採 west T2（star）拓撲：本 repo 即 manifest repository，Zephyr 版本固定在 `west.yml`。
+
+### 需求
+
+* Podman（rootless）。容器使用 `--group-add=keep-groups` 存取序列埠，Docker 不支援；改用 Docker 時，把 `.devcontainer/devcontainer.json` 中的這個參數換成 `--group-add=dialout`（或發行版對應的序列埠群組）。
+* VS Code + Dev Containers 擴充（或 `devcontainer` CLI），並設定使用 Podman（`"dev.containers.dockerPath": "podman"`）。
+
+### 開始使用
+
+1. 在 VS Code 開啟 repo，選 **Reopen in Container**。
+2. 第一次建立容器時，`setup-west.sh` 會執行 `west init -l`、`west update`、`west blobs fetch`，需要一段時間。
+3. 確認 `justfile` 的 `port`。ESP32-C3 使用原生 USB-Serial-JTAG，會出現成 `ttyACM*`，預設為 `/host/dev/ttyACM0`。主機的 `/dev` 掛載在容器內的 `/host/dev`，建議改用穩定的 `/host/dev/serial/by-id/...`（用 `ls /host/dev/serial/by-id/` 查看）。臨時指定：`just port=/host/dev/ttyACM1 flash`。
+
+> `/dev` 是即時掛載，所以容器啟動後才插板子也可以，USB 原生序列埠在重置後重新列舉也不影響。這會讓容器看到主機所有裝置節點，但存取權限仍受主機使用者限制。
+
+### 常用指令（在容器內執行）
+
+```sh
+just build        # 建置（輸出在 ./build）
+just rebuild      # 完整重建（pristine）
+just config       # menuconfig
+just flash        # 燒錄
+just monitor      # 序列埠監看
+just upload       # build + flash
+just run          # build + flash + monitor
+just clean        # 刪除 ./build
 ```
+
+額外參數會傳給 `west build`，例如 `just build -- -DEXTRA_CONF_FILE=debug.conf`。
+
+### West workspace
+
+容器內的 `/workdir` 是本專案專屬的 west workspace，存在具名 volume（`<repo 資料夾名稱>-west`）中，重建容器也會保留：
+
+```text
 /workdir/                  # named volume: <repo>-west
 ├── .west/                 # manifest = <repo>/west.yml
 ├── zephyr/
 ├── modules/hal/espressif/
-└── <repo>/                # this repo (bind mount)
+└── <repo>/                # 本 repo（bind mount）
 ```
 
-- **Zephyr version and modules** are pinned in `west.yml`, tracked in git with the project.
-- **Toolchain** comes from the pinned `zephyr-build` image in `.devcontainer/Dockerfile`.
-  Its Zephyr SDK must match `zephyr/SDK_VERSION` of the pinned Zephyr revision.
-- **Upgrading Zephyr:** change `revision` in `west.yml`, then run `west update && west blobs fetch`
-  and `just rebuild`. If the new revision's `SDK_VERSION` changed, also bump the `zephyr-build`
-  tag in `.devcontainer/Dockerfile` and rebuild the container. Other projects are not affected.
+* **升級 Zephyr**：修改 `west.yml` 的 `revision`，執行 `west update && west blobs fetch`，再 `just rebuild`。若新版的 `zephyr/SDK_VERSION` 有變，也要同步更新 `.devcontainer/Dockerfile` 的 `zephyr-build` 映像版本並重建容器。
+* **版本號**：`app/VERSION` 會產生 `<zephyr/app_version.h>`（`APP_VERSION_STRING` 等巨集）。
 
-## Usage
+---
 
-Run these inside the container:
+## 6. 分階段驗證清單
 
-```sh
-just build        # Build (output in ./build)
-just rebuild      # Pristine rebuild
-just config       # menuconfig
-just flash        # Flash
-just monitor      # Serial monitor
-just upload       # build + flash
-just run          # build + flash + monitor
-just clean        # Remove ./build
-```
-
-Extra arguments are passed through to `west build`, e.g.
-`just build -- -DEXTRA_CONF_FILE=debug.conf`.
-
-## Versioning
-
-`app/VERSION` is read by Zephyr at configure time and generates `<zephyr/app_version.h>`:
-
-| Macro | Example | Use |
-|---|---|---|
-| `APP_VERSION_STRING` | `"0.1.0"` | Display / logs |
-| `APP_VERSION_EXTENDED_STRING` | `"0.1.0-rc1"` | Includes `EXTRAVERSION` |
-| `APP_VERSION_TWEAK_STRING` | `"0.1.0+0"` | Includes tweak |
-| `APP_VERSION_NUMBER` | `0x000100` | Numeric comparison |
-| `APP_BUILD_VERSION` | `git describe` output | Trace a build to a commit |
-
-With MCUboot, `CONFIG_MCUBOOT_IMGTOOL_SIGN_VERSION` defaults to this version, which is written
-into the signed image header and used for upgrade / downgrade decisions.
-
-## Starting a new project from this template
-
-1. Copy the repo. The folder name is used for the container workspace path and volume name,
-   so it must be unique across your projects.
-2. Edit `justfile`: `board`, `port`, `baud`, `flash_args`, `monitor`
-   (`port`: `/host/dev/ttyUSB*` for USB-UART bridges, `/host/dev/ttyACM*` for native
-   USB-Serial-JTAG chips, or a `/host/dev/serial/by-id/...` path).
-3. Put board-specific `.overlay` / `.conf` files in `app/boards/`.
-   The file name is the board target with `/` replaced by `_`; the SoC part can be dropped when it
-   repeats the board name, e.g. `esp32_devkitc/esp32/procpu` → `esp32_devkitc_procpu`.
-4. When switching SoC families, add the matching modules to `name-allowlist` in `west.yml`
-   (e.g. `hal_nordic`, `hal_stm32`, plus any others such as `cmsis_6`), then run `west update`.
-   `setup-west.sh` fetches blobs for whatever modules are listed.
-5. Update `app/VERSION`.
+* [ ] **供電與開機**：接線（含 `GPIO2` 上拉）後能正常開機，`just monitor` 看得到開機 log。
+* [ ] **SH1106 顯示校正**：顯示測試圖樣，確認沒有左右偏移（`segment-offset`）、沒有上下或左右鏡像（`segment-remap` / `com-invdir`），亮暗正確。
+* [ ] **RC 觸控校正**：印出未觸摸與隔 1mm 塑膠觸摸時的原始讀值，設定門檻值，確認不會誤觸也不會卡在按下。
+* [ ] **按住播放**：先用少量幀驗證按住 A 順播、按住 B 逆播、放開即停、兩鍵同按停住，以及頭尾邊界停住不循環（見第 3 節的狀態表）。
+* [ ] **30 秒容量**：擴充到 900 幀，確認 `just build` 的 Memory region 報告中 Flash 用量在 `slot0_partition`（1792 KB）以內，並實測維持 30 FPS。
