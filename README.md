@@ -1,8 +1,8 @@
 # ESP32-C3 SuperMini 單色逐格動畫播放器（SH1106 + RC 觸控）
 
-本專案以 **Zephyr RTOS** 在 **ESP32-C3 SuperMini** 上驅動 **SH1106（128x64 單色 OLED，SPI）**，搭配兩組**電阻 RC 充放電 + 鋁箔紙觸控按鍵**（隔 1mm 塑膠），以輕量逐格播放器（不使用 LVGL）實現約 **30 秒（30 FPS，共 900 幀）** 的播放控制：**按住 A 鍵順播、按住 B 鍵逆播，放開即停**。
+本專案以 **Zephyr RTOS** 在 **ESP32-C3 SuperMini** 上驅動 **SH1106（128x64 單色 OLED，SPI）**，搭配兩組**電阻 RC 充放電 + 銅箔觸控按鍵**（隔 1mm 塑膠），以輕量逐格播放器（不使用 LVGL）實現約 **30 秒（30 FPS，共 900 幀）** 的播放控制：**按住 A 鍵順播、按住 B 鍵逆播，放開即停**。
 
-**目前進度**：board 設定、SH1106 顯示、播放狀態機、圖格存放（含測試圖樣）已完成並可編譯；RC 觸控與轉檔工具尚待實作（下文標示「待實作」）。
+**目前進度**：board 設定、SH1106 顯示、播放狀態機、圖格存放（含測試圖樣）、RC 觸控已完成並可編譯，單元測試通過，尚未上機驗證；轉檔工具尚待實作（下文標示「待實作」）。
 
 ---
 
@@ -16,7 +16,7 @@
 * **SH1106 顯示特性**：
   * 內部顯存為 132x64，面板取中間 128x64，起始 Column 需 `+2` 偏移（overlay 中的 `segment-offset = <2>`）。
   * 只支援 Page Addressing：共 8 個 Page，每頁 128 欄 × 8 像素（128 Bytes/頁）；每個 Byte 代表垂直 8 點，Bit 0（LSB）在頁頂、Bit 7（MSB）在頁底。Zephyr 中對應 `SCREEN_INFO_MONO_VTILED`，預設像素格式 `PIXEL_FORMAT_MONO01`（`1` = 亮）。
-* **RC 電容式觸控**：ESP32-C3 沒有觸控周邊，因此**每顆鍵**用兩個 GPIO 加一顆高阻值電阻（建議 `1MΩ ~ 4.7MΩ`），量測電極的充電時間；手指靠近時電容變大、充電變慢。鋁箔電極貼於 1mm 塑膠內側（建議面積 `1.5cm × 1.5cm ~ 2cm × 2cm`），用薄雙面膠平整貼合，避免空氣層，並遠離金屬與 GND 走線。
+* **RC 電容式觸控**：ESP32-C3 沒有觸控周邊，因此**每顆鍵**用兩個 GPIO 加一顆 `1MΩ` 電阻，量測電極的充放電時間；手指靠近時電容變大、充放電變慢。電極為 `2cm × 2cm` 銅箔，貼於 1mm 塑膠內側，用薄雙面膠平整貼合，避免空氣層，並遠離金屬與 GND 走線。
 
 ---
 
@@ -41,7 +41,7 @@ SuperMini 兩側腳位（USB 端起算）：一側依序為 `5V`、`GND`、`3V3`
 | **`RST` (`RES`)** | `GPIO0` | 硬體重置（低電位有效） |
 | **電源 / 地線** | `3V3` / `GND` | 建議在模組端並聯 `10µF` + `100nF` 電容 |
 
-### RC 觸控按鍵（每鍵 2 個相鄰 GPIO + 1 顆電阻 + 鋁箔電極）
+### RC 觸控按鍵（每鍵 2 個相鄰 GPIO + 1 顆 1MΩ 電阻 + 2cm × 2cm 銅箔電極）
 
 | 按鍵 | `SEND` | `SENSE` | devicetree 屬性（`zephyr,user`） |
 | :--- | :--- | :--- | :--- |
@@ -51,8 +51,8 @@ SuperMini 兩側腳位（USB 端起算）：一側依序為 `5V`、`GND`、`3V3`
 接線（兩鍵相同，電極接在 `SENSE` 端）：
 
 ```text
-SEND  ──【1MΩ ~ 4.7MΩ】──┬── 鋁箔電極（1mm 塑膠內側）
-SENSE ───────────────────┘
+SEND  ──【1MΩ】──┬── 銅箔電極 2cm × 2cm（1mm 塑膠內側）
+SENSE ───────────┘
 ```
 
 > **B 鍵使用 `UART0` 腳位（`GPIO20` RX / `GPIO21` TX）**：本板 console 走 USB-Serial-JTAG，board 設定已停用 `UART0`，兩腳可當一般 GPIO，且不是 Strapping Pin、沒有接板載元件。唯一影響是晶片 ROM 開機時一定會從 `GPIO21` 輸出幾毫秒的開機訊息，因此讓 `GPIO21` 當 `SEND`（本來就是輸出）、`GPIO20` 當 `SENSE`；有 1MΩ 限流，不會損壞，且韌體開始量測時 ROM 早已印完。代價是不能再從 `UART0` 外接 USB 轉序列埠看 log。
@@ -67,20 +67,23 @@ app/
 │   └── esp32c3_supermini.overlay  # SPI2 腳位、SH1106 節點、觸控 GPIO
 ├── include/
 │   ├── anim_frames.h               # 圖格格式常數與存取介面
+│   ├── touch_filter.h              # 觸控讀值濾波（與硬體無關）
 │   ├── player.h                    # 播放狀態機（與硬體無關）
 │   └── touch_rc.h                  # 觸控介面
 ├── src/
 │   ├── main.c                      # 顯示初始化、30 FPS 節拍、串接觸控 → 狀態機 → 顯示
 │   ├── player.c                    # 按住才播的狀態機
 │   ├── anim_frames.c               # 嵌入 anim.bin，或產生測試圖樣
-│   └── touch_rc.c                  # [待實作] 目前為 stub，永遠回報未按下
+│   ├── touch_filter.c              # 基準線、門檻、遲滯、去抖動
+│   └── touch_rc.c                  # GPIO 量測、校正、背景掃描 thread
 ├── assets/
 │   └── anim.bin                    # [待產生] 轉檔輸出，N × 1024 Bytes
 ├── CMakeLists.txt                  # 新增的 .c 須加入 target_sources()
 ├── Kconfig                         # CONFIG_APP_* 選項
 └── prj.conf
 tests/
-└── player/                         # 播放狀態機單元測試（native_sim，`just test`）
+├── player/                         # 播放狀態機單元測試（native_sim，`just test`）
+└── touch_filter/                   # 觸控濾波單元測試
 tools/
 └── video2frames.py                 # [待實作] 影片 → anim.bin
 ```
@@ -95,13 +98,53 @@ tools/
   * 實測 900 幀時 Flash 用量約 1034 KB，在 `slot0_partition`（1792 KB）以內。
 * **沒有 `anim.bin`**：改用程式產生的 900 幀測試圖樣，包括外框、**左上角實心方塊**（檢查鏡像／方向）、左右掃動的直線、底部進度條。
 
-### 觸控量測（`touch_rc.c`）
+### 觸控（`touch_rc.c` + `touch_filter.c`）
 
-1. `SEND` 拉低放電，等待電極放完電。
-2. 鎖中斷，`SEND` 拉高並開始計時（`k_cycle_get_32()`），輪詢直到 `SENSE` 讀到高電位，得到充電時間。
-3. 每次讀值取多次量測的平均；未觸摸時以慢速移動平均追蹤**基準線**（補償溫濕度漂移）。
-4. 讀值超過「基準線 + 門檻」判定按下，低於「基準線 + 門檻 × 遲滯比例」判定放開；連續 N 次相同才改變狀態（去抖動）。
-5. 對主迴圈提供兩鍵**目前是否按住**的狀態（`touch_rc_is_pressed(key)`），由播放迴圈每個幀週期讀取。
+**量測（`touch_rc.c`）**：一筆讀值是電極「跟著 SEND 充上去再放下來」的時間，以 16 MHz 計數器計時：
+
+1. 把 `SENSE` 短暫設為輸出，強制拉到起始電位（每次都從完整擺幅開始），再改回輸入讓它浮接在 RC 節點上。
+2. 鎖中斷，`SEND` 切到另一個電位並開始計時，輪詢直到 `SENSE` 跟上，記錄時間。只有單一邊緣期間鎖中斷，每段約數十 µs。
+3. 上升和下降各量一次（抵銷輸入門檻高低不對稱），重複 `CONFIG_APP_TOUCH_SAMPLES` 次相加，就是一筆讀值。
+4. 任一邊緣超過 1 ms 沒跟上，就判定接線有問題，log 錯誤並停用該鍵，另一鍵照常運作。
+
+**估算**：2cm × 2cm 銅箔加走線與腳位的電容約 10 ~ 20 pF，搭配 1MΩ，時間常數約 10 ~ 20 µs。隔 1mm 塑膠，手指約增加數 pF ~ 10 pF，讀值約上升 15% ~ 60%。實際數值以校正為準。
+
+**開機校正**：每鍵連讀 32 筆取平均當基準線，**開機時手不能放在電極上**。
+
+**背景掃描**：獨立 thread（優先權低於 main，不影響幀率），每 `CONFIG_APP_TOUCH_SCAN_PERIOD_MS` 掃描兩鍵，讀值交給 `touch_filter`，結果存在 atomic 位元中，供 `touch_rc_is_pressed()` 讀取。
+
+**濾波（`touch_filter.c`，有單元測試）**：
+
+* 按下：讀值 > 基準線 × (100 + `PRESS_PCT`)%，連續 `DEBOUNCE` 筆。
+* 放開：讀值 < 基準線 × (100 + `RELEASE_PCT`)%，連續 `DEBOUNCE` 筆。兩個門檻之間是遲滯區，避免在門檻附近反覆跳動。
+* 基準線只在放開、且讀值未超過按下門檻時更新：往上追得慢（約 5 秒，手指慢慢靠近不會被吸收），往下追得快。按住時基準線凍結。
+* 按住超過 `CONFIG_APP_TOUCH_STUCK_MS`（預設 60 秒，遠超過 30 秒的動畫）就視為漂移，以當下讀值重新校正。
+
+**Kconfig 選項**（`app/Kconfig`，可用 `just config` 或 `-D` 覆寫）：
+
+| 選項 | 預設 | 說明 |
+| :--- | :--- | :--- |
+| `CONFIG_APP_TOUCH_SAMPLES` | `8` | 每筆讀值累加的充放電次數 |
+| `CONFIG_APP_TOUCH_SCAN_PERIOD_MS` | `10` | 掃描週期 |
+| `CONFIG_APP_TOUCH_DEBOUNCE` | `3` | 改變狀態需連續的筆數；延遲約為「筆數 × 掃描週期」（預設 30 ms，約 1 幀） |
+| `CONFIG_APP_TOUCH_PRESS_PCT` | `15` | 按下門檻（高於基準線 %） |
+| `CONFIG_APP_TOUCH_RELEASE_PCT` | `8` | 放開門檻（須小於按下門檻） |
+| `CONFIG_APP_TOUCH_STUCK_MS` | `60000` | 按住過久就重新校正，`0` 為停用 |
+| `CONFIG_APP_TOUCH_LOG_RAW` | `n` | 每 200 ms 印出兩鍵讀值、基準線、百分比與狀態，校正用 |
+
+**校正步驟**：
+
+1. `just build -- -DCONFIG_APP_TOUCH_LOG_RAW=y`、`just flash`、`just monitor`。
+2. 不碰電極，觀察兩鍵的 `%` 雜訊範圍（例如 ±2%）。
+3. 手指隔著塑膠按住電極，觀察 `%` 上升到多少（例如 +40%）。
+4. 把 `PRESS_PCT` 設在兩者中間偏低（例如 15 ~ 20），`RELEASE_PCT` 約為它的一半，寫進 `app/prj.conf`：
+
+   ```text
+   CONFIG_APP_TOUCH_PRESS_PCT=18
+   CONFIG_APP_TOUCH_RELEASE_PCT=9
+   ```
+
+5. 若 `%` 變化太小（< 10%），可提高 `SAMPLES` 以降低雜訊，或檢查電極是否貼平、走線是否太長。
 
 ### 播放狀態機
 
@@ -198,6 +241,6 @@ just clean        # 刪除 ./build 與 twister 輸出
 
 * [ ] **供電與開機**：接線（含 `GPIO2` 上拉）後能正常開機，`just monitor` 看得到開機 log。
 * [ ] **SH1106 顯示校正**：用自動播放模式（`-DCONFIG_APP_AUTOPLAY=y`）、不放 `anim.bin`，顯示測試圖樣。左上角實心方塊應在左上，直線左右平順掃動。確認沒有左右偏移（`segment-offset`）、沒有上下或左右鏡像（`segment-remap` / `com-invdir`），亮暗正確。
-* [ ] **RC 觸控校正**：印出未觸摸與隔 1mm 塑膠觸摸時的原始讀值，設定門檻值，確認不會誤觸也不會卡在按下。
+* [ ] **RC 觸控校正**：開啟 `CONFIG_APP_TOUCH_LOG_RAW`，依第 3 節的校正步驟設定門檻。確認開機 log 有兩鍵的基準線且沒有「check the wiring」錯誤，不會誤觸，也不會卡在按下。
 * [ ] **按住播放**：先用少量幀驗證按住 A 順播、按住 B 逆播、放開即停、兩鍵同按停住，以及頭尾邊界停住不循環（見第 3 節的狀態表）。
 * [ ] **30 秒容量**：擴充到 900 幀，確認 `just build` 的 Memory region 報告中 Flash 用量在 `slot0_partition`（1792 KB）以內，並實測維持 30 FPS。

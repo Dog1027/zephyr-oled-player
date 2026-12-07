@@ -11,6 +11,7 @@ target_sources(app PRIVATE
   src/player.c
   src/anim_frames.c
   src/touch_rc.c
+  src/touch_filter.c
 )
 
 # Animation frames: embed assets/anim.bin when present, otherwise use the test pattern.

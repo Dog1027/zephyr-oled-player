@@ -7,6 +7,50 @@ config APP_AUTOPLAY
 	  continuously. Useful for checking the display before the touch
 	  keys are wired up or calibrated.
 
+menu "RC touch keys"
+
+config APP_TOUCH_SAMPLES
+	int "Charge/discharge cycles summed per reading"
+	default 8
+	range 1 64
+	help
+	  More cycles average out noise but take longer; each cycle is a
+	  few tens of microseconds with interrupts locked per edge.
+
+config APP_TOUCH_SCAN_PERIOD_MS
+	int "Scan period (ms)"
+	default 10
+	range 1 200
+
+config APP_TOUCH_DEBOUNCE
+	int "Consecutive readings needed to change state"
+	default 3
+	range 1 50
+	help
+	  Press / release latency is about this many scan periods.
+
+config APP_TOUCH_PRESS_PCT
+	int "Press threshold (% above baseline)"
+	default 15
+	range 2 250
+
+config APP_TOUCH_RELEASE_PCT
+	int "Release threshold (% above baseline)"
+	default 8
+	range 1 249
+	help
+	  Must be below APP_TOUCH_PRESS_PCT; the gap is the hysteresis.
+
+config APP_TOUCH_STUCK_MS
+	int "Recalibrate a key held longer than this (ms, 0 = never)"
+	default 60000
+	range 0 3600000
+
+config APP_TOUCH_LOG_RAW
+	bool "Log raw readings every 200 ms (for calibration)"
+
+endmenu
+
 endmenu
 
 source "Kconfig.zephyr"
