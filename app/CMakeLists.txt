@@ -14,10 +14,13 @@ target_sources(app PRIVATE
   src/touch_filter.c
 )
 
-# Animation frames: embed assets/anim.bin when present, otherwise use the test pattern.
+# Animation frames: embed assets/anim.bin when present (put it there with `just anim`),
+# otherwise, or with CONFIG_APP_TEST_PATTERN, use the generated test pattern.
 # Adding or removing the file needs a reconfigure (`just rebuild`).
 set(ANIM_BIN ${CMAKE_CURRENT_SOURCE_DIR}/assets/anim.bin)
-if(EXISTS ${ANIM_BIN})
+if(CONFIG_APP_TEST_PATTERN)
+  message(STATUS "Animation: CONFIG_APP_TEST_PATTERN=y, using the test pattern")
+elseif(EXISTS ${ANIM_BIN})
   file(SIZE ${ANIM_BIN} anim_bin_size)
   math(EXPR anim_bin_rem "${anim_bin_size} % 1024")
   if(anim_bin_size EQUAL 0 OR NOT anim_bin_rem EQUAL 0)

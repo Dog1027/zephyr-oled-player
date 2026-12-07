@@ -7,6 +7,12 @@ config APP_AUTOPLAY
 	  continuously. Useful for checking the display before the touch
 	  keys are wired up or calibrated.
 
+config APP_TEST_PATTERN
+	bool "Use the test pattern even if assets/anim.bin exists"
+	help
+	  The generated pattern (border, top-left square, sweeping line,
+	  progress bar) is for checking orientation and offsets.
+
 menu "RC touch keys"
 
 config APP_TOUCH_SAMPLES

@@ -2,7 +2,7 @@
 
 本專案以 **Zephyr RTOS** 在 **ESP32-C3 SuperMini** 上驅動 **SH1106（128x64 單色 OLED，SPI）**，搭配兩組**電阻 RC 充放電 + 銅箔觸控按鍵**（隔 1mm 塑膠），以輕量逐格播放器（不使用 LVGL）實現約 **30 秒（30 FPS，共 900 幀）** 的播放控制：**按住 A 鍵順播、按住 B 鍵逆播，放開即停**。
 
-**目前進度**：board 設定、SH1106 顯示、播放狀態機、圖格存放（含測試圖樣）、RC 觸控已完成並可編譯，單元測試通過，尚未上機驗證；轉檔工具尚待實作（下文標示「待實作」）。
+**目前進度**：board 設定、SH1106 顯示、播放狀態機、圖格存放（含測試圖樣）、RC 觸控已完成並可編譯，單元測試通過，尚未上機驗證。目前動畫為 `teapot`（900 幀）。
 
 ---
 
@@ -77,15 +77,13 @@ app/
 │   ├── touch_filter.c              # 基準線、門檻、遲滯、去抖動
 │   └── touch_rc.c                  # GPIO 量測、校正、背景掃描 thread
 ├── assets/
-│   └── anim.bin                    # [待產生] 轉檔輸出，N × 1024 Bytes
+│   └── anim.bin                    # 動畫（用 `just anim` 放入），N × 1024 Bytes
 ├── CMakeLists.txt                  # 新增的 .c 須加入 target_sources()
 ├── Kconfig                         # CONFIG_APP_* 選項
 └── prj.conf
 tests/
 ├── player/                         # 播放狀態機單元測試（native_sim，`just test`）
 └── touch_filter/                   # 觸控濾波單元測試
-tools/
-└── video2frames.py                 # [待實作] 影片 → anim.bin
 ```
 
 ### 圖格存放（`anim_frames.c`）
@@ -96,7 +94,7 @@ tools/
   * 新增或刪除 `anim.bin` 後要執行 `just rebuild`（CMake 只在設定階段檢查檔案是否存在）；只改內容則 `just build` 即可。
   * `.gitignore` 忽略 `*.bin`，但已排除 `app/assets/anim.bin`，可以 commit。
   * 實測 900 幀時 Flash 用量約 1034 KB，在 `slot0_partition`（1792 KB）以內。
-* **沒有 `anim.bin`**：改用程式產生的 900 幀測試圖樣，包括外框、**左上角實心方塊**（檢查鏡像／方向）、左右掃動的直線、底部進度條。
+* **沒有 `anim.bin`，或設定 `CONFIG_APP_TEST_PATTERN=y`**：改用程式產生的 900 幀測試圖樣，包括外框、**左上角實心方塊**（檢查鏡像／方向）、左右掃動的直線、底部進度條。
 
 ### 觸控（`touch_rc.c` + `touch_filter.c`）
 
@@ -172,20 +170,37 @@ tools/
 
 ---
 
-## 4. 影片轉檔與素材產出流程（`tools/video2frames.py`，待實作）
+## 4. 動畫素材
 
-1. **前處理與抽幀**（ffmpeg）：轉為恆定 `30 fps`，等比縮放後裁切成 `128x64`（2:1），轉灰階，最多取 900 幀：
+### 格式（`app/assets/anim.bin`）
 
-   ```sh
-   ffmpeg -i input.mp4 \
-     -vf "fps=30,scale=128:64:force_original_aspect_ratio=increase,crop=128:64,format=gray" \
-     -frames:v 900 -f rawvideo frames.gray
-   ```
+* 每幀 1024 Bytes，依序輸出 Page 0 ~ 7、每頁 Column 0 ~ 127；每個 Byte 的 Bit `b` = 像素 `(x, 8 × page + b)`（Bit 0 在上），`1` = 亮。
+* 所有幀直接串接，沒有檔頭；幀數 = 檔案大小 ÷ 1024。
+* 固定以 30 FPS 播放。
 
-2. **二值化**：固定門檻或 Floyd–Steinberg 抖色（細節較多，但幀間雜訊也較多，可兩種都試）。
-3. **打包成 SH1106 Page 格式**：每幀依序輸出 Page 0 ~ 7、每頁 Column 0 ~ 127，每個 Byte 的 Bit `b` = 像素 `(x, 8 × page + b)`，`1` = 亮。全部幀串接寫入 `app/assets/anim.bin`（大小須為 1024 的整數倍）。
+### 放入動畫：`just anim <位置>`
 
----
+```sh
+just anim ../letter/out/teapot              # 資料夾：取其中的 frames.bin，並檢查 meta.json
+just anim ../letter/out/teapot/frames.bin   # 或直接指定 .bin 檔
+just rebuild                                # 第一次加入要 rebuild；之後換動畫用 just build 即可
+```
+
+* 指令會檢查：檔案大小是 1024 的整數倍；若旁邊有 `meta.json`，檢查尺寸為 128x64、`fps` 為 30、`frames` 與檔案大小一致；大小超過約 1600 KB 時提出警告（app 分區 1792 KB，韌體本身約 140 KB）。
+* 通過後**複製**到 `app/assets/anim.bin`（不用 symlink：dev container 只看得到本 repo）。內容相同時不會重複複製。
+* **來源在 repo 以外時請在主機上執行**，因為容器內看不到其他路徑。主機需要 `just` 和 `python3`。
+* 素材目前由 `letter` 專案（`main.py`）產生，它的 `out/<名稱>/frames.bin` 就是上述格式。不要 include 它的 `frames.h`：那是在 header 中定義非 static 陣列，且是 4.7 MB 的文字；`frames.bin` 內容完全相同。
+* `anim.bin` 可以 commit，之後換電腦或重建容器都能直接建置。
+
+### 自行從影片轉檔（參考）
+
+若要從一般影片製作，可用 ffmpeg 轉成 30 fps、128x64 灰階，再二值化並依上述格式打包：
+
+```sh
+ffmpeg -i input.mp4 \
+  -vf "fps=30,scale=128:64:force_original_aspect_ratio=increase,crop=128:64,format=gray" \
+  -frames:v 900 -f rawvideo frames.gray
+```
 
 ## 5. 開發環境與建置
 
@@ -215,6 +230,7 @@ just monitor      # 序列埠監看
 just upload       # build + flash
 just run          # build + flash + monitor
 just test         # 單元測試（tests/，native_sim）
+just anim <位置>  # 放入動畫（在主機上執行，見第 4 節）
 just clean        # 刪除 ./build 與 twister 輸出
 ```
 
@@ -240,7 +256,7 @@ just clean        # 刪除 ./build 與 twister 輸出
 ## 6. 分階段驗證清單
 
 * [ ] **供電與開機**：接線（含 `GPIO2` 上拉）後能正常開機，`just monitor` 看得到開機 log。
-* [ ] **SH1106 顯示校正**：用自動播放模式（`-DCONFIG_APP_AUTOPLAY=y`）、不放 `anim.bin`，顯示測試圖樣。左上角實心方塊應在左上，直線左右平順掃動。確認沒有左右偏移（`segment-offset`）、沒有上下或左右鏡像（`segment-remap` / `com-invdir`），亮暗正確。
+* [ ] **SH1106 顯示校正**：執行 `just build -p -- -DCONFIG_APP_AUTOPLAY=y -DCONFIG_APP_TEST_PATTERN=y` 顯示測試圖樣。左上角實心方塊應在左上，直線左右平順掃動。確認沒有左右偏移（`segment-offset`）、沒有上下或左右鏡像（`segment-remap` / `com-invdir`），亮暗正確。
 * [ ] **RC 觸控校正**：開啟 `CONFIG_APP_TOUCH_LOG_RAW`，依第 3 節的校正步驟設定門檻。確認開機 log 有兩鍵的基準線且沒有「check the wiring」錯誤，不會誤觸，也不會卡在按下。
 * [ ] **按住播放**：先用少量幀驗證按住 A 順播、按住 B 逆播、放開即停、兩鍵同按停住，以及頭尾邊界停住不循環（見第 3 節的狀態表）。
 * [ ] **30 秒容量**：擴充到 900 幀，確認 `just build` 的 Memory region 報告中 Flash 用量在 `slot0_partition`（1792 KB）以內，並實測維持 30 FPS。
