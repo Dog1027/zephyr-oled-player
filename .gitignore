@@ -1,10 +1,12 @@
 # Build output (west build -d build)
 build/
 build-*/
+twister-out*/
 
 # Firmware artifacts outside build/
 *.elf
 *.bin
+!app/assets/anim.bin
 *.hex
 *.map
 

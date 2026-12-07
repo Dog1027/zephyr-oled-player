@@ -1,4 +1,12 @@
 menu "Application"
+
+config APP_AUTOPLAY
+	bool "Autoplay test mode"
+	help
+	  Ignore the touch keys and play the animation back and forth
+	  continuously. Useful for checking the display before the touch
+	  keys are wired up or calibrated.
+
 endmenu
 
 source "Kconfig.zephyr"

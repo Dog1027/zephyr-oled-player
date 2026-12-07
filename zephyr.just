@@ -42,9 +42,13 @@ flash: check-env
 monitor:
     @echo "No monitor configured — override 'monitor' in justfile." && exit 1
 
+# Run unit tests (tests/) on native_sim with twister
+test: check-env
+    {{west}} twister -T {{topdir}}/tests -p native_sim/native/64 -O {{topdir}}/twister-out
+
 # Remove build directory
 clean:
-    rm -rf {{build_dir}}
+    rm -rf {{build_dir}} {{topdir}}/twister-out
 
 # Build and flash
 upload: build flash

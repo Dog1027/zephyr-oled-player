@@ -2,7 +2,7 @@
 
 本專案以 **Zephyr RTOS** 在 **ESP32-C3 SuperMini** 上驅動 **SH1106（128x64 單色 OLED，SPI）**，搭配兩組**電阻 RC 充放電 + 鋁箔紙觸控按鍵**（隔 1mm 塑膠），以輕量逐格播放器（不使用 LVGL）實現約 **30 秒（30 FPS，共 900 幀）** 的播放控制：**按住 A 鍵順播、按住 B 鍵逆播，放開即停**。
 
-**目前進度**：board 設定（`esp32c3_supermini`）、SPI／SH1106 devicetree、觸控腳位已完成並可編譯；播放器、觸控與轉檔工具尚待實作（下文標示「待實作」）。
+**目前進度**：board 設定、SH1106 顯示、播放狀態機、圖格存放（含測試圖樣）已完成並可編譯；RC 觸控與轉檔工具尚待實作（下文標示「待實作」）。
 
 ---
 
@@ -66,39 +66,34 @@ app/
 ├── boards/
 │   └── esp32c3_supermini.overlay  # SPI2 腳位、SH1106 節點、觸控 GPIO
 ├── include/
-│   ├── anim_frames.h               # [待實作] extern 宣告、FRAME_COUNT、FRAME_SIZE
-│   └── touch_rc.h                  # [待實作]
+│   ├── anim_frames.h               # 圖格格式常數與存取介面
+│   ├── player.h                    # 播放狀態機（與硬體無關）
+│   └── touch_rc.h                  # 觸控介面
 ├── src/
-│   ├── main.c                      # [待實作] 30 FPS 節拍排程與播放狀態機
-│   ├── touch_rc.c                  # [待實作] RC 充電時間量測、平均、基準線、去抖動
-│   └── anim_frames.c               # [待實作] 圖格陣列定義（內容由 assets/anim.bin 產生）
+│   ├── main.c                      # 顯示初始化、30 FPS 節拍、串接觸控 → 狀態機 → 顯示
+│   ├── player.c                    # 按住才播的狀態機
+│   ├── anim_frames.c               # 嵌入 anim.bin，或產生測試圖樣
+│   └── touch_rc.c                  # [待實作] 目前為 stub，永遠回報未按下
 ├── assets/
-│   └── anim.bin                    # [待產生] 轉檔輸出，900 × 1024 Bytes
+│   └── anim.bin                    # [待產生] 轉檔輸出，N × 1024 Bytes
 ├── CMakeLists.txt                  # 新增的 .c 須加入 target_sources()
+├── Kconfig                         # CONFIG_APP_* 選項
 └── prj.conf
+tests/
+└── player/                         # 播放狀態機單元測試（native_sim，`just test`）
 tools/
 └── video2frames.py                 # [待實作] 影片 → anim.bin
 ```
 
-* 圖格資料**只在 `anim_frames.c` 定義一次**，`anim_frames.h` 只放 `extern` 宣告，避免多個檔案 include 時重複定義 900 KB 陣列。
-* 不把 900 KB 資料寫成 C 原始碼（約 5 MB 文字），改由 CMake 在建置時把 `anim.bin` 轉成 include 檔：
+### 圖格存放（`anim_frames.c`）
 
-  ```cmake
-  # app/CMakeLists.txt
-  generate_inc_file_for_target(app
-    ${CMAKE_CURRENT_SOURCE_DIR}/assets/anim.bin
-    ${ZEPHYR_BINARY_DIR}/include/generated/anim.bin.inc)
-  ```
-
-  ```c
-  /* app/src/anim_frames.c */
-  #include "anim_frames.h"
-
-  const uint8_t anim_frames[] = {
-  #include "anim.bin.inc"
-  };
-  const size_t anim_frame_count = sizeof(anim_frames) / FRAME_SIZE;
-  ```
+* 對外只有兩個函式：`anim_frame_count()` 和 `anim_frame_get(idx, buf)`（把一幀複製到 RAM 緩衝區）。`main.c` 不需要知道資料來源。
+* **有 `app/assets/anim.bin`**：CMake 在建置時用 `generate_inc_file_for_target()` 把它轉成 include 檔，嵌入 `anim_frames.c` 內唯一的 `static const` 陣列，放在 Flash。不把 900 KB 資料寫成 C 原始碼（約 5 MB 文字），也不會因多處 include 而重複定義。
+  * 檔案大小必須是 1024 的整數倍且不為 0，否則設定階段就報錯。
+  * 新增或刪除 `anim.bin` 後要執行 `just rebuild`（CMake 只在設定階段檢查檔案是否存在）；只改內容則 `just build` 即可。
+  * `.gitignore` 忽略 `*.bin`，但已排除 `app/assets/anim.bin`，可以 commit。
+  * 實測 900 幀時 Flash 用量約 1034 KB，在 `slot0_partition`（1792 KB）以內。
+* **沒有 `anim.bin`**：改用程式產生的 900 幀測試圖樣，包括外框、**左上角實心方塊**（檢查鏡像／方向）、左右掃動的直線、底部進度條。
 
 ### 觸控量測（`touch_rc.c`）
 
@@ -113,7 +108,7 @@ tools/
 採「**按住才播**」：A 鍵按住順播、B 鍵按住逆播，放開即停在目前幀。
 
 * **狀態變數**：
-  * `int16_t frame_idx`：目前幀索引（`0` ~ `FRAME_COUNT - 1`）。
+  * `uint16_t frame_idx`：目前幀索引（`0` ~ `frame_count - 1`）。
   * `int8_t dir`：`+1` 順播、`-1` 逆播、`0` 暫停；每個幀週期依按鍵狀態重新決定。
 * **開機**：顯示第 `0` 幀，`dir = 0`。
 * **每個幀週期依兩鍵目前狀態決定 `dir`**：
@@ -126,7 +121,10 @@ tools/
   | 按住 | 按住 | `0` | 停在目前幀（避免來回抖動） |
 
 * **頭尾邊界**：按住 A 播到最後一幀、或按住 B 倒轉到第 `0` 幀時，停在該幀不循環；持續按住也不會再動，改按另一鍵即可往回播。
-* **幀更新（30 FPS ≈ 33.3 ms，用 `k_timer` 週期觸發）**：每週期先讀兩鍵狀態決定 `dir`，`dir != 0` 且未到邊界時 `frame_idx += dir`。只有幀改變時才把該幀複製到 RAM 緩衝區並 `display_write()`。8 MHz SPI 送一幀約 1.1 ms，遠低於 33 ms 的幀間隔。
+* **幀更新（30 FPS ≈ 33.3 ms）**：`main.c` 以絕對時間排程，第 n 幀在「起點 + n / 30 秒」執行（`k_sleep(K_TIMEOUT_ABS_TICKS())`）。系統 tick 為 1 ms，用固定週期計時器只能取 33 或 34 ms；絕對排程可讓長期平均剛好 30 FPS。若落後超過一幀，就重設起點，不會連續補播。
+  * 每週期讀兩鍵狀態決定 `dir`，交給 `player_step()`；只有幀改變時才複製該幀到 RAM 緩衝區並 `display_write()`。8 MHz SPI 送一幀約 1.1 ms，遠低於 33 ms 的幀間隔。
+* **狀態機與硬體分離**：`player.c` 不碰 GPIO 或顯示，可以在 `native_sim` 上跑單元測試（`tests/player`）。
+* **自動播放測試模式**：`just build -- -DCONFIG_APP_AUTOPLAY=y` 會忽略觸控，從頭播到尾再倒回來不斷循環。適合在觸控接好之前先檢查顯示與幀率。
 * **反應延遲**：觸控去抖動（連續 N 次判定）會讓按下和放開各延遲幾個量測週期；N 要在「不誤觸」和「放開後不多播幾幀」之間取捨。
 
 ---
@@ -173,7 +171,8 @@ just flash        # 燒錄
 just monitor      # 序列埠監看
 just upload       # build + flash
 just run          # build + flash + monitor
-just clean        # 刪除 ./build
+just test         # 單元測試（tests/，native_sim）
+just clean        # 刪除 ./build 與 twister 輸出
 ```
 
 額外參數會傳給 `west build`，例如 `just build -- -DEXTRA_CONF_FILE=debug.conf`。
@@ -198,7 +197,7 @@ just clean        # 刪除 ./build
 ## 6. 分階段驗證清單
 
 * [ ] **供電與開機**：接線（含 `GPIO2` 上拉）後能正常開機，`just monitor` 看得到開機 log。
-* [ ] **SH1106 顯示校正**：顯示測試圖樣，確認沒有左右偏移（`segment-offset`）、沒有上下或左右鏡像（`segment-remap` / `com-invdir`），亮暗正確。
+* [ ] **SH1106 顯示校正**：用自動播放模式（`-DCONFIG_APP_AUTOPLAY=y`）、不放 `anim.bin`，顯示測試圖樣。左上角實心方塊應在左上，直線左右平順掃動。確認沒有左右偏移（`segment-offset`）、沒有上下或左右鏡像（`segment-remap` / `com-invdir`），亮暗正確。
 * [ ] **RC 觸控校正**：印出未觸摸與隔 1mm 塑膠觸摸時的原始讀值，設定門檻值，確認不會誤觸也不會卡在按下。
 * [ ] **按住播放**：先用少量幀驗證按住 A 順播、按住 B 逆播、放開即停、兩鍵同按停住，以及頭尾邊界停住不循環（見第 3 節的狀態表）。
 * [ ] **30 秒容量**：擴充到 900 幀，確認 `just build` 的 Memory region 報告中 Flash 用量在 `slot0_partition`（1792 KB）以內，並實測維持 30 FPS。
