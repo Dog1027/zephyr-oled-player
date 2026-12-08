@@ -66,14 +66,21 @@
 	};
 };
 
-/* No MCUboot here, so slot1 is free: reuse its 1792 KB for the animation. */
+/*
+ * No MCUboot here, so slot1 is free. Split slot0 + slot1 (3584 KB) about 1:2,
+ * on 64 KB boundaries: 1216 KB firmware, 2368 KB animation (2367 frames).
+ */
 /delete-node/ &slot1_partition;
+
+&slot0_partition {
+	reg = <0x20000 0x130000>;
+};
 
 &flash0 {
 	partitions {
-		anim_partition: partition@1e0000 {
+		anim_partition: partition@150000 {
 			compatible = "zephyr,mapped-partition";
-			reg = <0x1e0000 0x1c0000>;
+			reg = <0x150000 0x250000>;
 			label = "anim";
 		};
 	};
