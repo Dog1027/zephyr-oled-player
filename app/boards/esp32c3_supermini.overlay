@@ -8,6 +8,8 @@
  *   Touch A (fwd, hold to play)   : SEND=GPIO5 SENSE=GPIO6
  *   Touch B (rev, hold to reverse): SEND=GPIO21 SENSE=GPIO20
  *   (UART0 pins; uart0 is disabled by the board, console is USB-Serial-JTAG)
+ *
+ * Flash: the unused MCUboot slot1 becomes anim_partition, written by `just flash-anim`.
  */
 
 #include <zephyr/dt-bindings/pinctrl/esp32c3-pinctrl.h>
@@ -61,5 +63,18 @@
 		segment-remap;
 		com-invdir;
 		prechargep = <0x22>;
+	};
+};
+
+/* No MCUboot here, so slot1 is free: reuse its 1792 KB for the animation. */
+/delete-node/ &slot1_partition;
+
+&flash0 {
+	partitions {
+		anim_partition: partition@1e0000 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x1e0000 0x1c0000>;
+			label = "anim";
+		};
 	};
 };

@@ -58,7 +58,8 @@ The toolchain runs in a Podman dev container. Open the repo in VS Code and choos
 ```sh
 just build        # build into ./build (extra args go to west build)
 just rebuild      # pristine build
-just flash        # flash (port set in justfile, default /host/dev/ttyACM0)
+just flash        # flash the firmware (port set in justfile, default /host/dev/ttyACM0)
+just flash-anim   # write app/assets/anim.bin to the animation partition
 just monitor      # serial monitor
 just run          # build + flash + monitor
 just test         # unit tests on native_sim
@@ -75,17 +76,19 @@ Each frame is 1024 bytes in SH1106 page layout:
 * 8 pages, each 128 columns × 8 pixels.
 * In each byte, bit 0 is the top pixel; `1` = lit.
 
-Frames are concatenated with no header, so frames = file size / 1024. The file is embedded into flash at build time from `app/assets/anim.bin`. About 1600 KB fits in the 1792 KB app partition.
+`app/assets/anim.bin` holds the frames back to back, with no header, so frames = file size / 1024.
 
-Import an animation **on the host** (the container can't see paths outside the repo):
+The animation is not part of the firmware. It lives in its own 1792 KB flash partition (`anim_partition`, the unused MCUboot slot1, max 1791 frames ≈ 60 s). Changing it needs no rebuild and takes a few seconds:
 
 ```sh
-just anim ../letter/out/teapot              # folder: uses frames.bin, checks meta.json
-just anim path/to/frames.bin                # or a .bin file
-just rebuild                                # needed the first time anim.bin is added
+just anim ../letter/out/teapot   # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
+just flash-anim                  # in the container: write it to the board over USB
 ```
 
-If `anim.bin` is missing, a built-in test pattern is used.
+* `just anim` checks the size and, if present, `meta.json` (128x64, 30 FPS). Run it on the host when the source is outside the repo, because the container can't see other paths.
+* `just flash-anim` adds a 32-byte header (frame count and CRC32) and writes the result with esptool. It reads the partition address from the last build, so run `just build` once first.
+* At boot the firmware checks the header and CRC (about 0.25 s). If nothing valid is in flash, it shows a built-in test pattern.
+* `just flash` only writes the firmware, so the animation survives firmware updates. On a new board, run both `just flash` and `just flash-anim`.
 
 ## Configuration
 
@@ -94,7 +97,7 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `CONFIG_APP_AUTOPLAY` | `n` | Ignore touch and ping-pong through the animation |
-| `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if `anim.bin` exists |
+| `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if an animation is in flash |
 | `CONFIG_APP_TOUCH_PRESS_PCT` | `15` | Press threshold, % above baseline |
 | `CONFIG_APP_TOUCH_RELEASE_PCT` | `8` | Release threshold (must be below press) |
 | `CONFIG_APP_TOUCH_DEBOUNCE` | `3` | Consecutive scans needed to change state |
@@ -127,10 +130,10 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 
 ```text
 app/
-├── boards/esp32c3_supermini.overlay  # pins, SPI, SH1106 node
+├── boards/esp32c3_supermini.overlay  # pins, SPI, SH1106 node, anim partition
 ├── src/main.c                        # display setup, 30 FPS loop
 ├── src/player.c                      # hold-to-play state machine
-├── src/anim_frames.c                 # embedded anim.bin or test pattern
+├── src/anim_frames.c                 # reads frames from flash, or the test pattern
 ├── src/touch_rc.c                    # RC measurement, calibration, scan thread
 ├── src/touch_filter.c                # baseline, thresholds, hysteresis, debounce
 └── assets/anim.bin

@@ -1,50 +1,130 @@
 #include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/storage/flash_map.h>
+#include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/crc.h>
 #include <zephyr/sys/util.h>
-#include <zephyr/toolchain.h>
 
 #include "anim_frames.h"
 
-#ifdef ANIM_HAS_ASSET
+LOG_MODULE_REGISTER(anim, LOG_LEVEL_INF);
 
-/* Generated at build time from app/assets/anim.bin; stays in flash. */
-static const uint8_t anim_data[] = {
-#include "anim.bin.inc"
-};
+#define ANIM_FPS 30
 
-#define ANIM_COUNT (sizeof(anim_data) / FRAME_SIZE)
+/* Test pattern length when no animation is in flash: 30 s at 30 FPS. */
+#define TEST_FRAME_COUNT 900
 
-BUILD_ASSERT(sizeof(anim_data) % FRAME_SIZE == 0, "anim.bin size must be a multiple of 1024");
-BUILD_ASSERT(ANIM_COUNT >= 1 && ANIM_COUNT <= UINT16_MAX, "anim.bin frame count out of range");
+static const struct flash_area *anim_fa;
+/* Frames in flash; 0 = use the test pattern. */
+static uint16_t flash_frames;
+
+/* Validate the partition image; returns the frame count or a negative errno. */
+static int check_flash_anim(const struct flash_area *fa)
+{
+    uint8_t hdr[ANIM_HDR_SIZE];
+    int ret = flash_area_read(fa, 0, hdr, sizeof(hdr));
+
+    if (ret < 0) {
+        LOG_ERR("Reading the animation header failed (%d)", ret);
+        return ret;
+    }
+    if (memcmp(hdr, ANIM_HDR_MAGIC, 4) != 0) {
+        LOG_WRN("No animation in flash");
+        return -ENOENT;
+    }
+
+    uint16_t version = sys_get_le16(&hdr[4]);
+    uint16_t hdr_size = sys_get_le16(&hdr[6]);
+    uint16_t frames = sys_get_le16(&hdr[8]);
+    uint16_t width = sys_get_le16(&hdr[10]);
+    uint16_t height = sys_get_le16(&hdr[12]);
+    uint16_t fps = sys_get_le16(&hdr[14]);
+    uint32_t crc = sys_get_le32(&hdr[16]);
+
+    if (version != ANIM_HDR_VERSION || hdr_size != ANIM_HDR_SIZE) {
+        LOG_ERR("Unsupported animation header (version %u, size %u)", version, hdr_size);
+        return -ENOTSUP;
+    }
+    if (width != FRAME_WIDTH || height != FRAME_HEIGHT) {
+        LOG_ERR("Animation is %ux%u, expected %ux%u", width, height, FRAME_WIDTH, FRAME_HEIGHT);
+        return -ENOTSUP;
+    }
+    if (frames == 0 || ANIM_HDR_SIZE + (size_t)frames * FRAME_SIZE > fa->fa_size) {
+        LOG_ERR("Animation frame count %u does not fit the partition", frames);
+        return -EINVAL;
+    }
+    if (fps != ANIM_FPS) {
+        LOG_WRN("Animation was made for %u FPS, playing at %d", fps, ANIM_FPS);
+    }
+
+    /* Catches an interrupted or partial write. Takes a moment for ~1 MB. */
+    static uint8_t chunk[4096];
+    uint32_t calc = 0;
+    size_t len = (size_t)frames * FRAME_SIZE;
+    int64_t t0 = k_uptime_get();
+
+    for (size_t off = 0; off < len; off += sizeof(chunk)) {
+        size_t n = MIN(sizeof(chunk), len - off);
+
+        ret = flash_area_read(fa, ANIM_HDR_SIZE + off, chunk, n);
+        if (ret < 0) {
+            LOG_ERR("Reading the animation failed (%d)", ret);
+            return ret;
+        }
+        calc = crc32_ieee_update(calc, chunk, n);
+    }
+    if (calc != crc) {
+        LOG_ERR("Animation CRC mismatch (0x%08x, header 0x%08x): flash it again", calc, crc);
+        return -EBADMSG;
+    }
+    LOG_INF("Animation in flash: %u frames, CRC checked in %lld ms", frames,
+            k_uptime_get() - t0);
+
+    return frames;
+}
+
+void anim_init(void)
+{
+    int ret;
+
+    if (IS_ENABLED(CONFIG_APP_TEST_PATTERN)) {
+        LOG_INF("CONFIG_APP_TEST_PATTERN=y: using the test pattern");
+        return;
+    }
+
+    ret = flash_area_open(PARTITION_ID(anim_partition), &anim_fa);
+    if (ret < 0) {
+        LOG_ERR("Opening anim_partition failed (%d)", ret);
+        return;
+    }
+
+    ret = check_flash_anim(anim_fa);
+    if (ret < 0) {
+        LOG_WRN("Using the test pattern; write an animation with `just flash-anim`");
+        flash_area_close(anim_fa);
+        anim_fa = NULL;
+        return;
+    }
+
+    flash_frames = ret;
+}
 
 uint16_t anim_frame_count(void)
 {
-    return ANIM_COUNT;
+    return flash_frames ? flash_frames : TEST_FRAME_COUNT;
 }
-
-void anim_frame_get(uint16_t idx, uint8_t *buf)
-{
-    memcpy(buf, &anim_data[(size_t)idx * FRAME_SIZE], FRAME_SIZE);
-}
-
-#else /* !ANIM_HAS_ASSET */
-
-/*
- * Test pattern, 30 s at 30 FPS: border, a filled square in the top-left corner
- * (orientation / mirroring check), a sweeping vertical line and a progress bar.
- */
-#define TEST_FRAME_COUNT 900
 
 static void set_px(uint8_t *buf, int x, int y)
 {
     buf[(y / 8) * FRAME_WIDTH + x] |= BIT(y % 8);
 }
 
-uint16_t anim_frame_count(void)
-{
-    return TEST_FRAME_COUNT;
-}
-
-void anim_frame_get(uint16_t idx, uint8_t *buf)
+/*
+ * Border, a filled square in the top-left corner (orientation / mirroring check),
+ * a sweeping vertical line and a progress bar.
+ */
+static void test_pattern(uint16_t idx, uint8_t *buf)
 {
     memset(buf, 0, FRAME_SIZE);
 
@@ -78,4 +158,17 @@ void anim_frame_get(uint16_t idx, uint8_t *buf)
     }
 }
 
-#endif /* ANIM_HAS_ASSET */
+void anim_frame_get(uint16_t idx, uint8_t *buf)
+{
+    if (!flash_frames) {
+        test_pattern(idx, buf);
+        return;
+    }
+
+    int ret = flash_area_read(anim_fa, ANIM_HDR_SIZE + (off_t)idx * FRAME_SIZE, buf, FRAME_SIZE);
+
+    if (ret < 0) {
+        LOG_ERR("Reading frame %u failed (%d)", idx, ret);
+        memset(buf, 0, FRAME_SIZE);
+    }
+}

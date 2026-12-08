@@ -8,7 +8,7 @@ config APP_AUTOPLAY
 	  keys are wired up or calibrated.
 
 config APP_TEST_PATTERN
-	bool "Use the test pattern even if assets/anim.bin exists"
+	bool "Use the test pattern even if an animation is in flash"
 	help
 	  The generated pattern (border, top-left square, sweeping line,
 	  progress bar) is for checking orientation and offsets.

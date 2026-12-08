@@ -91,6 +91,7 @@ int main(void)
         }
     }
 
+    anim_init();
     player_init(&player, anim_frame_count());
     LOG_INF("%u frames at %d FPS", player.frame_count, FPS);
 

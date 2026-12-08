@@ -29,7 +29,7 @@ anim $src:
 
     FRAME_SIZE = 1024
     FPS = 30                  # the player runs at a fixed 30 FPS
-    MAX_KB = 1600             # app partition is 1792 KB, firmware itself ~140 KB
+    MAX_FRAMES = (0x1c0000 - 32) // FRAME_SIZE   # anim_partition is 1792 KB incl. a 32-byte header
 
     def fail(msg):
         sys.exit(f"錯誤：{msg}")
@@ -45,8 +45,6 @@ anim $src:
     if size == 0 or size % FRAME_SIZE:
         fail(f"{src} 大小 {size} bytes，不是 {FRAME_SIZE} 的整數倍")
     frames = size // FRAME_SIZE
-    if frames > 0xFFFF:
-        fail(f"{frames} 幀超過上限 65535")
 
     meta_path = src.with_name("meta.json")
     if meta_path.is_file():
@@ -58,17 +56,59 @@ anim $src:
         if meta.get("frames", frames) != frames:
             fail(f"meta.json frames={meta['frames']}，但檔案是 {frames} 幀")
 
-    if size > MAX_KB * 1024:
-        print(f"警告：{size // 1024} KB 可能放不進 1792 KB 的 app 分區（韌體本身約 140 KB）")
+    if frames > MAX_FRAMES:
+        fail(f"{frames} 幀放不進 1792 KB 的動畫分區（上限 {MAX_FRAMES} 幀）")
 
     dest = Path("{{app_dir}}") / "assets" / "anim.bin"
-    existed = dest.is_file()
-    if existed and filecmp.cmp(src, dest, shallow=False):
-        print(f"{dest} 已經是這個動畫（{frames} 幀），不用更新")
-        sys.exit()
+    if dest.is_file() and filecmp.cmp(src, dest, shallow=False):
+        print(f"{dest} 已經是這個動畫（{frames} 幀）")
+    else:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dest)
+        print(f"已放入 {src} → {dest}")
+        print(f"  {frames} 幀，{size // 1024} KB，{frames / FPS:g} 秒")
+    print("下一步：在容器內執行 just flash-anim")
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(src, dest)
-    print(f"已放入 {src} → {dest}")
-    print(f"  {frames} 幀，{size // 1024} KB，{frames / FPS:g} 秒")
-    print("下一步：" + ("just build" if existed else "just rebuild（第一次加入 anim.bin 需要重新設定）"))
+# Needs a build (for the partition address); the firmware itself is not rebuilt or reflashed.
+# Write app/assets/anim.bin to the board's anim flash partition
+flash-anim: check-env
+    #!/usr/bin/env python3
+    import re, struct, subprocess, sys, zlib
+    from pathlib import Path
+
+    FRAME_SIZE = 1024
+    # Header layout must match app/include/anim_frames.h (magic, version, header size,
+    # frames, width, height, fps, CRC32 of the frame data, padding to 32 bytes).
+    HDR = struct.Struct("<4sHHHHHHI12x")
+
+    def fail(msg):
+        sys.exit(f"錯誤：{msg}")
+
+    src = Path("{{app_dir}}") / "assets" / "anim.bin"
+    if not src.is_file():
+        fail(f"找不到 {src}，先用 just anim <位置> 放入動畫")
+    data = src.read_bytes()
+    if not data or len(data) % FRAME_SIZE:
+        fail(f"{src} 大小 {len(data)} bytes，不是 {FRAME_SIZE} 的整數倍")
+    frames = len(data) // FRAME_SIZE
+
+    dts = Path("{{build_dir}}") / "zephyr" / "zephyr.dts"
+    if not dts.is_file():
+        fail("找不到建置結果，先執行 just build（用來取得分區位址）")
+    m = re.search(r"anim_partition: partition@\w+ \{.*?reg = < (0x[0-9a-f]+) (0x[0-9a-f]+) >",
+                  dts.read_text(), re.S)
+    if not m:
+        fail(f"{dts} 裡沒有 anim_partition，請重新 just build")
+    offset, part_size = int(m[1], 16), int(m[2], 16)
+
+    image = HDR.pack(b"OANI", 1, HDR.size, frames, 128, 64, 30, zlib.crc32(data)) + data
+    if len(image) > part_size:
+        fail(f"動畫 {len(image) // 1024} KB 超過分區 {part_size // 1024} KB")
+
+    out = Path("{{build_dir}}") / "anim_partition.bin"
+    out.write_bytes(image)
+    print(f"寫入 {frames} 幀（{len(image) // 1024} KB）到 0x{offset:x}")
+    ret = subprocess.run(["esptool", "--port", "{{port}}", "--baud", "{{baud}}",
+                          "write-flash", hex(offset), str(out)])
+    if ret.returncode:
+        fail("esptool 寫入失敗，檢查 port 設定和 USB 連線")

@@ -3,8 +3,9 @@
  *
  * Frames are 128x64 1-bit in SH1106 page format (Zephyr SCREEN_INFO_MONO_VTILED):
  * page 0..7, column 0..127, one byte per column per page, bit b = row 8*page+b,
- * 1 = lit. With app/assets/anim.bin present the frames are embedded in flash;
- * without it a generated test pattern is used.
+ * 1 = lit. They are read from the anim_partition flash partition, which
+ * `just flash-anim` writes as a header followed by the frames. Without a valid
+ * animation there (or with CONFIG_APP_TEST_PATTERN) a generated test pattern is used.
  */
 #ifndef ANIM_FRAMES_H_
 #define ANIM_FRAMES_H_
@@ -14,6 +15,17 @@
 #define FRAME_WIDTH  128
 #define FRAME_HEIGHT 64
 #define FRAME_SIZE   (FRAME_WIDTH * FRAME_HEIGHT / 8)
+
+/*
+ * Partition image header, little-endian. Must match the flash-anim recipe in the justfile.
+ * The frames follow it directly; crc32 (IEEE, as zlib.crc32) covers the frame data only.
+ */
+#define ANIM_HDR_MAGIC   "OANI"
+#define ANIM_HDR_VERSION 1
+#define ANIM_HDR_SIZE    32
+
+/* Find the animation in flash (or fall back to the test pattern). Call once before the rest. */
+void anim_init(void);
 
 /* Number of frames available (at least 1). */
 uint16_t anim_frame_count(void);
