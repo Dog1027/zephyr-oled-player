@@ -3,7 +3,8 @@
  * when a board overlay exists, app.overlay is NOT used.
  *
  * Pin map (see README):
- *   SH1106 SPI : SCK=GPIO4 MOSI=GPIO3 CS=GPIO2 DC=GPIO1 RST=GPIO0
+ *   SH1106 SPI : SCK=GPIO4 MOSI=GPIO3 RST=GPIO2 DC=GPIO1 CS=GPIO0
+ *                (module pin order GND VCC D0 D1 RES DC CS lines up with 3V3..GPIO0)
  *   Touch A (fwd, hold to play)   : SEND=GPIO5 SENSE=GPIO6
  *   Touch B (rev, hold to reverse): SEND=GPIO21 SENSE=GPIO20
  *   (UART0 pins; uart0 is disabled by the board, console is USB-Serial-JTAG)
@@ -30,7 +31,7 @@
 	spim2_oled: spim2_oled {
 		group1 {
 			pinmux = <SPIM2_SCLK_GPIO4>,
-				 <SPIM2_CSEL_GPIO2>;
+				 <SPIM2_CSEL_GPIO0>;
 		};
 
 		group2 {
@@ -50,7 +51,7 @@
 		reg = <0>;
 		spi-max-frequency = <8000000>;
 		data-cmd-gpios = <&gpio0 1 GPIO_ACTIVE_HIGH>;
-		reset-gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+		reset-gpios = <&gpio0 2 GPIO_ACTIVE_LOW>;
 		width = <128>;
 		height = <64>;
 		segment-offset = <2>;

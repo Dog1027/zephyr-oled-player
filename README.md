@@ -25,20 +25,22 @@
 SuperMini 兩側腳位（USB 端起算）：一側依序為 `5V`、`GND`、`3V3`、`GPIO4`、`GPIO3`、`GPIO2`、`GPIO1`、`GPIO0`；另一側依序為 `GPIO5`、`GPIO6`、`GPIO7`、`GPIO8`、`GPIO9`、`GPIO10`、`GPIO20`、`GPIO21`。螢幕用一側的 `GPIO0 ~ GPIO4`；觸控 A 鍵用另一側最上面的 `GPIO5`/`GPIO6`，B 鍵用最下面的 `GPIO20`/`GPIO21`。
 
 > **注意**
-> * **Strapping Pin**：`GPIO2`、`GPIO8`（板載藍色 LED）、`GPIO9`（BOOT 鍵）。`GPIO8`、`GPIO9` 不使用；`GPIO2` 用作 SPI `CS`，因為 CS 閒置為高電位，正好符合 `GPIO2` 開機時須為高電位的要求。**`GPIO2` 須外加 `10kΩ` 上拉到 `3V3`**，確保開機與重置期間維持高電位，也讓螢幕在韌體初始化前保持未選取。
+> * **Strapping Pin**：`GPIO2`、`GPIO8`（板載藍色 LED）、`GPIO9`（BOOT 鍵）。`GPIO8`、`GPIO9` 不使用；`GPIO2` 用作螢幕 `RST`，因為 RST 閒置為高電位（低電位有效），正好符合 `GPIO2` 開機時須為高電位的要求。**`GPIO2` 須外加 `10kΩ` 上拉到 `3V3`**，確保開機與重置期間維持高電位，也讓螢幕在韌體初始化前不被誤重置。
 > * **`UART0`**（`GPIO20`、`GPIO21`）不當序列埠用（本板 console 走原生 USB-Serial-JTAG），改給 B 鍵使用，見下方說明。
 > * `GPIO4 ~ GPIO7` 也是外部 JTAG 腳位，當 GPIO 使用後無法接外部 JTAG 除錯器；USB 內建 JTAG 不受影響。
 > * board 預設把 SPI2 放在 `GPIO4 ~ GPIO7`，會和觸控鍵衝突；`app/boards/esp32c3_supermini.overlay` 已改寫 SPI2 腳位。
 
 ### SPI SH1106 螢幕（`GPIO0 ~ GPIO4` 側）
 
+常見 7 腳模組的腳位順序是 `GND`、`VCC`、`D0`、`D1`、`RES`、`DC`、`CS`，正好依序對上板子的 `GND`、`3V3`、`GPIO4` ~ `GPIO0`，可以平行接線。
+
 | 訊號 / 功能 | ESP32-C3 腳位 | 說明 |
 | :--- | :--- | :--- |
 | **SPI `SCK` (`SCL`/`D0`)** | `GPIO4` | SPI 時脈（8 MHz） |
 | **SPI `MOSI` (`SDA`/`D1`)** | `GPIO3` | SPI 資料輸出 |
-| **SPI `CS`** | `GPIO2` | 片選，**外加 10kΩ 上拉至 3V3**（模組沒有 `CS` 腳位時可不接） |
+| **`RST` (`RES`)** | `GPIO2` | 硬體重置（低電位有效），**外加 10kΩ 上拉至 3V3** |
 | **`DC` (`RS`)** | `GPIO1` | 指令／資料切換 |
-| **`RST` (`RES`)** | `GPIO0` | 硬體重置（低電位有效） |
+| **SPI `CS`** | `GPIO0` | 片選（模組沒有 `CS` 腳位時可不接） |
 | **電源 / 地線** | `3V3` / `GND` | 建議在模組端並聯 `10µF` + `100nF` 電容 |
 
 ### RC 觸控按鍵（每鍵 2 個相鄰 GPIO + 1 顆 1MΩ 電阻 + 2cm × 2cm 銅箔電極）
@@ -132,7 +134,7 @@ tests/
 
 **校正步驟**：
 
-1. `just build -- -DCONFIG_APP_TOUCH_LOG_RAW=y`、`just flash`、`just monitor`。
+1. `just build -p -- -DCONFIG_APP_TOUCH_LOG_RAW=y`、`just flash`、`just monitor`。
 2. 不碰電極，觀察兩鍵的 `%` 雜訊範圍（例如 ±2%）。
 3. 手指隔著塑膠按住電極，觀察 `%` 上升到多少（例如 +40%）。
 4. 把 `PRESS_PCT` 設在兩者中間偏低（例如 15 ~ 20），`RELEASE_PCT` 約為它的一半，寫進 `app/prj.conf`：
