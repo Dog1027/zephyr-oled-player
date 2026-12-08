@@ -7,6 +7,15 @@ config APP_AUTOPLAY
 	  continuously. Useful for checking the display before the touch
 	  keys are wired up or calibrated.
 
+config APP_LOOP
+	bool "Loop the animation"
+	default y
+	help
+	  Playing forward past the last frame continues at frame 0. Playing
+	  backward rewinds through the rounds already played, but stops at
+	  the very start: the first round can't be reversed past frame 0.
+	  Without it, playback stops at the first and last frame.
+
 config APP_TEST_PATTERN
 	bool "Use the test pattern even if an animation is in flash"
 	help

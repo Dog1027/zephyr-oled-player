@@ -92,8 +92,9 @@ int main(void)
     }
 
     anim_init();
-    player_init(&player, anim_frame_count());
-    LOG_INF("%u frames at %d FPS", player.frame_count, FPS);
+    player_init(&player, anim_frame_count(), IS_ENABLED(CONFIG_APP_LOOP));
+    LOG_INF("%u frames at %d FPS%s", player.frame_count, FPS,
+            player.loop ? ", looping" : "");
 
     ret = show_frame(player.frame_idx);
     if (ret < 0) {

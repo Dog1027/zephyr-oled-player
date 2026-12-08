@@ -6,7 +6,14 @@ A Zephyr RTOS app that plays a 1-bit animation on an **SH1106 128x64 OLED** (SPI
 * **Hold B**: play in reverse.
 * **Release, or hold both**: pause.
 
-Playback runs at a fixed 30 FPS and stops at the first and last frame; it never wraps. The bundled animation is `teapot` (900 frames, 30 s).
+Playback runs at a fixed 30 FPS and loops along a timeline that starts at power-on:
+
+* Playing forward past the last frame continues at frame 0.
+* Reversing rewinds through the rounds already played, but stops at the very start. The first round can't be reversed past frame 0.
+
+With `CONFIG_APP_LOOP=n`, playback instead stops at the first and last frame.
+
+The bundled animation is `teapot` (900 frames, 30 s).
 
 ## Wiring
 
@@ -96,6 +103,7 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
+| `CONFIG_APP_LOOP` | `y` | Loop along the timeline; `n` stops at the first and last frame |
 | `CONFIG_APP_AUTOPLAY` | `n` | Ignore touch and ping-pong through the animation |
 | `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if an animation is in flash |
 | `CONFIG_APP_TOUCH_PRESS_PCT` | `15` | Press threshold, % above baseline |
