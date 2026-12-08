@@ -15,6 +15,10 @@ port  := "/host/dev/ttyACM0"
 
 flash_args := "--esp-device " + port + " --esp-baud-rate " + baud
 
+# Make esptool use the USB-Serial-JTAG reset sequence (see esptool.cfg); without it,
+# entering download mode from the dev container fails with "Write timeout".
+export ESPTOOL_CFGFILE := justfile_directory() / "esptool.cfg"
+
 # Open serial monitor
 monitor:
     {{west}} espressif monitor -p {{port}}
