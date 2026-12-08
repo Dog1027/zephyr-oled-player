@@ -13,6 +13,16 @@ Playback runs at a fixed 30 FPS and loops along a timeline that starts at power-
 
 With `CONFIG_APP_LOOP=n`, playback instead stops at the first and last frame.
 
+### Easter egg
+
+A second clip can be OR'd over the animation (its lit pixels are added on top):
+
+* Playing forward across a round boundary (last frame → frame 0) arms the easter egg.
+* Reversing across a round boundary while it is armed starts it. It follows the timeline: each frame reversed advances it by one frame. Releasing B freezes it on screen, and playing forward steps it back.
+* Once reversed through all its frames, it disappears and stays locked until you play forward across a round boundary again.
+
+It needs `CONFIG_APP_LOOP=y` and an `egg.bin` (see [Animation](#animation)). Turn it off with `CONFIG_APP_EASTER_EGG=n`.
+
 The bundled animation is `teapot` (900 frames, 30 s).
 
 ## Wiring
@@ -66,7 +76,7 @@ The toolchain runs in a Podman dev container. Open the repo in VS Code and choos
 just build        # build into ./build (extra args go to west build)
 just rebuild      # pristine build
 just flash        # flash the firmware (port set in justfile, default /host/dev/ttyACM0)
-just flash-anim   # write app/assets/anim.bin to the animation partition
+just flash-anim   # write app/assets/anim.bin (+ egg.bin) to the animation partition
 just monitor      # serial monitor
 just run          # build + flash + monitor
 just test         # unit tests on native_sim
@@ -89,11 +99,12 @@ The animation is not part of the firmware. It lives in its own 1792 KB flash par
 
 ```sh
 just anim ../letter/out/teapot   # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
-just flash-anim                  # in the container: write it to the board over USB
+just egg ../letter/out/cup       # optional, on the host: the easter egg clip → app/assets/egg.bin
+just flash-anim                  # in the container: write both to the board over USB
 ```
 
-* `just anim` checks the size and, if present, `meta.json` (128x64, 30 FPS). Run it on the host when the source is outside the repo, because the container can't see other paths.
-* `just flash-anim` adds a 32-byte header (frame count and CRC32) and writes the result with esptool. It reads the partition address from the last build, so run `just build` once first.
+* `just anim` and `just egg` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg none` removes the easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
+* `just flash-anim` writes the animation followed by the easter egg, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 1791 frames. It reads the partition address from the last build, so run `just build` once first.
 * At boot the firmware checks the header and CRC (about 0.25 s). If nothing valid is in flash, it shows a built-in test pattern.
 * `just flash` only writes the firmware, so the animation survives firmware updates. On a new board, run both `just flash` and `just flash-anim`.
 
@@ -104,6 +115,7 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `CONFIG_APP_LOOP` | `y` | Loop along the timeline; `n` stops at the first and last frame |
+| `CONFIG_APP_EASTER_EGG` | `y` | Overlay the easter egg clip when reversing after a full round |
 | `CONFIG_APP_AUTOPLAY` | `n` | Ignore touch and ping-pong through the animation |
 | `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if an animation is in flash |
 | `CONFIG_APP_TOUCH_PRESS_PCT` | `15` | Press threshold, % above baseline |
@@ -140,8 +152,8 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 app/
 ├── boards/esp32c3_supermini.overlay  # pins, SPI, SH1106 node, anim partition
 ├── src/main.c                        # display setup, 30 FPS loop
-├── src/player.c                      # hold-to-play state machine
-├── src/anim_frames.c                 # reads frames from flash, or the test pattern
+├── src/player.c                      # hold-to-play state machine, looping, easter egg
+├── src/anim_frames.c                 # reads frames and the easter egg from flash, or the test pattern
 ├── src/touch_rc.c                    # RC measurement, calibration, scan thread
 ├── src/touch_filter.c                # baseline, thresholds, hysteresis, debounce
 └── assets/anim.bin

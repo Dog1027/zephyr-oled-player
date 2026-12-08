@@ -18,7 +18,10 @@
 
 /*
  * Partition image header, little-endian. Must match the flash-anim recipe in the justfile.
- * The frames follow it directly; crc32 (IEEE, as zlib.crc32) covers the frame data only.
+ *   0 magic "OANI"   4 version   6 header size   8 frames   10 width   12 height
+ *  14 fps           16 crc32    20 egg frames   22..31 zero
+ * The animation frames follow the header, then the easter egg frames (if any).
+ * crc32 (IEEE, as zlib.crc32) covers all frame data after the header.
  */
 #define ANIM_HDR_MAGIC   "OANI"
 #define ANIM_HDR_VERSION 1
@@ -32,5 +35,11 @@ uint16_t anim_frame_count(void);
 
 /* Copy frame idx (< anim_frame_count()) into buf, which must hold FRAME_SIZE bytes in RAM. */
 void anim_frame_get(uint16_t idx, uint8_t *buf);
+
+/* Number of easter egg frames in flash (0 = none, or CONFIG_APP_EASTER_EGG=n). */
+uint16_t anim_egg_count(void);
+
+/* OR easter egg frame idx (< anim_egg_count()) into buf: its lit pixels are added. */
+void anim_egg_overlay(uint16_t idx, uint8_t *buf);
 
 #endif /* ANIM_FRAMES_H_ */

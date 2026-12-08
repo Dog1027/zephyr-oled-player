@@ -26,17 +26,37 @@ monitor:
 # src: a frames.bin file, or a folder containing frames.bin (and optionally meta.json, which
 # is checked). Run on the host if src is outside this repo: the dev container only sees this repo.
 # Copy an animation (frames.bin or its folder) into app/assets/anim.bin
-anim $src:
+anim src: (_import src "anim")
+
+# The easter egg is OR'd over the animation when reversing after a full round (see README).
+# `just egg none` removes it.
+# Copy an easter egg clip (frames.bin or its folder) into app/assets/egg.bin
+egg src: (_import src "egg")
+
+_import $src $kind:
     #!/usr/bin/env python3
     import filecmp, json, os, shutil, sys
     from pathlib import Path
 
     FRAME_SIZE = 1024
     FPS = 30                  # the player runs at a fixed 30 FPS
-    MAX_FRAMES = (0x1c0000 - 32) // FRAME_SIZE   # anim_partition is 1792 KB incl. a 32-byte header
+    MAX_FRAMES = (0x1c0000 - 32) // FRAME_SIZE   # anim_partition (1792 KB) incl. a 32-byte header
 
     def fail(msg):
         sys.exit(f"錯誤：{msg}")
+
+    kind = os.environ["kind"]
+    name = {"anim": "動畫", "egg": "彩蛋"}[kind]
+    dest = Path("{{app_dir}}") / "assets" / f"{kind}.bin"
+
+    if kind == "egg" and os.environ["src"] == "none":
+        if dest.is_file():
+            dest.unlink()
+            print(f"已移除 {dest}")
+        else:
+            print("目前沒有彩蛋")
+        print("下一步：在容器內執行 just flash-anim")
+        sys.exit()
 
     src = Path(os.environ["src"]).expanduser()
     if src.is_dir():
@@ -61,40 +81,44 @@ anim $src:
             fail(f"meta.json frames={meta['frames']}，但檔案是 {frames} 幀")
 
     if frames > MAX_FRAMES:
-        fail(f"{frames} 幀放不進 1792 KB 的動畫分區（上限 {MAX_FRAMES} 幀）")
+        fail(f"{frames} 幀放不進 1792 KB 的動畫分區（動畫加彩蛋上限 {MAX_FRAMES} 幀）")
 
-    dest = Path("{{app_dir}}") / "assets" / "anim.bin"
     if dest.is_file() and filecmp.cmp(src, dest, shallow=False):
-        print(f"{dest} 已經是這個動畫（{frames} 幀）")
+        print(f"{dest} 已經是這個{name}（{frames} 幀）")
     else:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest)
-        print(f"已放入 {src} → {dest}")
+        print(f"已放入{name} {src} → {dest}")
         print(f"  {frames} 幀，{size // 1024} KB，{frames / FPS:g} 秒")
     print("下一步：在容器內執行 just flash-anim")
 
 # Needs a build (for the partition address); the firmware itself is not rebuilt or reflashed.
-# Write app/assets/anim.bin to the board's anim flash partition
+# Write app/assets/anim.bin (and egg.bin, if any) to the board's anim flash partition
 flash-anim: check-env
     #!/usr/bin/env python3
     import re, struct, subprocess, sys, zlib
     from pathlib import Path
 
     FRAME_SIZE = 1024
-    # Header layout must match app/include/anim_frames.h (magic, version, header size,
-    # frames, width, height, fps, CRC32 of the frame data, padding to 32 bytes).
-    HDR = struct.Struct("<4sHHHHHHI12x")
+    # Header layout must match app/include/anim_frames.h: magic, version, header size,
+    # frames, width, height, fps, CRC32 of all frame data, egg frames, zero padding to 32 bytes.
+    HDR = struct.Struct("<4sHHHHHHIH10x")
 
     def fail(msg):
         sys.exit(f"錯誤：{msg}")
 
-    src = Path("{{app_dir}}") / "assets" / "anim.bin"
-    if not src.is_file():
-        fail(f"找不到 {src}，先用 just anim <位置> 放入動畫")
-    data = src.read_bytes()
-    if not data or len(data) % FRAME_SIZE:
-        fail(f"{src} 大小 {len(data)} bytes，不是 {FRAME_SIZE} 的整數倍")
-    frames = len(data) // FRAME_SIZE
+    def load(path):
+        data = path.read_bytes()
+        if not data or len(data) % FRAME_SIZE:
+            fail(f"{path} 大小 {len(data)} bytes，不是 {FRAME_SIZE} 的整數倍")
+        return data
+
+    assets = Path("{{app_dir}}") / "assets"
+    if not (assets / "anim.bin").is_file():
+        fail(f"找不到 {assets / 'anim.bin'}，先用 just anim <位置> 放入動畫")
+    anim = load(assets / "anim.bin")
+    egg = load(assets / "egg.bin") if (assets / "egg.bin").is_file() else b""
+    frames, eggs = len(anim) // FRAME_SIZE, len(egg) // FRAME_SIZE
 
     dts = Path("{{build_dir}}") / "zephyr" / "zephyr.dts"
     if not dts.is_file():
@@ -105,13 +129,15 @@ flash-anim: check-env
         fail(f"{dts} 裡沒有 anim_partition，請重新 just build")
     offset, part_size = int(m[1], 16), int(m[2], 16)
 
-    image = HDR.pack(b"OANI", 1, HDR.size, frames, 128, 64, 30, zlib.crc32(data)) + data
+    data = anim + egg
+    image = HDR.pack(b"OANI", 1, HDR.size, frames, 128, 64, 30, zlib.crc32(data), eggs) + data
     if len(image) > part_size:
-        fail(f"動畫 {len(image) // 1024} KB 超過分區 {part_size // 1024} KB")
+        fail(f"動畫加彩蛋 {len(image) // 1024} KB 超過分區 {part_size // 1024} KB")
 
     out = Path("{{build_dir}}") / "anim_partition.bin"
     out.write_bytes(image)
-    print(f"寫入 {frames} 幀（{len(image) // 1024} KB）到 0x{offset:x}", flush=True)
+    print(f"寫入動畫 {frames} 幀、彩蛋 {eggs} 幀（{len(image) // 1024} KB）到 0x{offset:x}",
+          flush=True)
     ret = subprocess.run(["esptool", "--port", "{{port}}", "--baud", "{{baud}}",
                           "write-flash", hex(offset), str(out)])
     if ret.returncode:

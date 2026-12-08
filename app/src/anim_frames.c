@@ -18,8 +18,10 @@ LOG_MODULE_REGISTER(anim, LOG_LEVEL_INF);
 static const struct flash_area *anim_fa;
 /* Frames in flash; 0 = use the test pattern. */
 static uint16_t flash_frames;
+/* Easter egg frames, stored after the animation frames. */
+static uint16_t egg_frames;
 
-/* Validate the partition image; returns the frame count or a negative errno. */
+/* Validate the partition image; returns 0 and sets flash_frames / egg_frames, or a negative errno. */
 static int check_flash_anim(const struct flash_area *fa)
 {
     uint8_t hdr[ANIM_HDR_SIZE];
@@ -41,6 +43,7 @@ static int check_flash_anim(const struct flash_area *fa)
     uint16_t height = sys_get_le16(&hdr[12]);
     uint16_t fps = sys_get_le16(&hdr[14]);
     uint32_t crc = sys_get_le32(&hdr[16]);
+    uint16_t eggs = sys_get_le16(&hdr[20]);
 
     if (version != ANIM_HDR_VERSION || hdr_size != ANIM_HDR_SIZE) {
         LOG_ERR("Unsupported animation header (version %u, size %u)", version, hdr_size);
@@ -50,8 +53,8 @@ static int check_flash_anim(const struct flash_area *fa)
         LOG_ERR("Animation is %ux%u, expected %ux%u", width, height, FRAME_WIDTH, FRAME_HEIGHT);
         return -ENOTSUP;
     }
-    if (frames == 0 || ANIM_HDR_SIZE + (size_t)frames * FRAME_SIZE > fa->fa_size) {
-        LOG_ERR("Animation frame count %u does not fit the partition", frames);
+    if (frames == 0 || ANIM_HDR_SIZE + ((size_t)frames + eggs) * FRAME_SIZE > fa->fa_size) {
+        LOG_ERR("Animation (%u + %u egg frames) does not fit the partition", frames, eggs);
         return -EINVAL;
     }
     if (fps != ANIM_FPS) {
@@ -61,7 +64,7 @@ static int check_flash_anim(const struct flash_area *fa)
     /* Catches an interrupted or partial write. Takes a moment for ~1 MB. */
     static uint8_t chunk[4096];
     uint32_t calc = 0;
-    size_t len = (size_t)frames * FRAME_SIZE;
+    size_t len = ((size_t)frames + eggs) * FRAME_SIZE;
     int64_t t0 = k_uptime_get();
 
     for (size_t off = 0; off < len; off += sizeof(chunk)) {
@@ -78,10 +81,13 @@ static int check_flash_anim(const struct flash_area *fa)
         LOG_ERR("Animation CRC mismatch (0x%08x, header 0x%08x): flash it again", calc, crc);
         return -EBADMSG;
     }
-    LOG_INF("Animation in flash: %u frames, CRC checked in %lld ms", frames,
-            k_uptime_get() - t0);
+    LOG_INF("Animation in flash: %u frames, %u easter egg frames, CRC checked in %lld ms",
+            frames, eggs, k_uptime_get() - t0);
 
-    return frames;
+    flash_frames = frames;
+    egg_frames = eggs;
+
+    return 0;
 }
 
 void anim_init(void)
@@ -107,7 +113,10 @@ void anim_init(void)
         return;
     }
 
-    flash_frames = ret;
+    if (egg_frames && !IS_ENABLED(CONFIG_APP_EASTER_EGG)) {
+        LOG_INF("Easter egg in flash but CONFIG_APP_EASTER_EGG=n: ignored");
+        egg_frames = 0;
+    }
 }
 
 uint16_t anim_frame_count(void)
@@ -170,5 +179,28 @@ void anim_frame_get(uint16_t idx, uint8_t *buf)
     if (ret < 0) {
         LOG_ERR("Reading frame %u failed (%d)", idx, ret);
         memset(buf, 0, FRAME_SIZE);
+    }
+}
+
+uint16_t anim_egg_count(void)
+{
+    return egg_frames;
+}
+
+void anim_egg_overlay(uint16_t idx, uint8_t *buf)
+{
+    uint8_t chunk[128];
+    off_t base = ANIM_HDR_SIZE + ((off_t)flash_frames + idx) * FRAME_SIZE;
+
+    for (size_t off = 0; off < FRAME_SIZE; off += sizeof(chunk)) {
+        int ret = flash_area_read(anim_fa, base + off, chunk, sizeof(chunk));
+
+        if (ret < 0) {
+            LOG_ERR("Reading easter egg frame %u failed (%d)", idx, ret);
+            return;
+        }
+        for (size_t i = 0; i < sizeof(chunk); i++) {
+            buf[off + i] |= chunk[i];
+        }
     }
 }

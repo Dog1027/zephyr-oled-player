@@ -17,7 +17,7 @@ static const struct device *const display = DEVICE_DT_GET(DT_CHOSEN(zephyr_displ
 /* The SPI DMA can only read internal RAM, so frames are copied here from flash first. */
 static uint8_t frame_buf[FRAME_SIZE];
 
-static int show_frame(uint16_t idx)
+static int show_frame(const struct player *p)
 {
     static const struct display_buffer_descriptor desc = {
         .buf_size = FRAME_SIZE,
@@ -26,7 +26,10 @@ static int show_frame(uint16_t idx)
         .pitch = FRAME_WIDTH,
     };
 
-    anim_frame_get(idx, frame_buf);
+    anim_frame_get(p->frame_idx, frame_buf);
+    if (p->egg_idx != PLAYER_NO_EGG) {
+        anim_egg_overlay(p->egg_idx, frame_buf);
+    }
 
     return display_write(display, 0, 0, &desc, frame_buf);
 }
@@ -92,11 +95,11 @@ int main(void)
     }
 
     anim_init();
-    player_init(&player, anim_frame_count(), IS_ENABLED(CONFIG_APP_LOOP));
-    LOG_INF("%u frames at %d FPS%s", player.frame_count, FPS,
-            player.loop ? ", looping" : "");
+    player_init(&player, anim_frame_count(), IS_ENABLED(CONFIG_APP_LOOP), anim_egg_count());
+    LOG_INF("%u frames at %d FPS%s%s", player.frame_count, FPS,
+            player.loop ? ", looping" : "", player.egg_count ? ", easter egg on" : "");
 
-    ret = show_frame(player.frame_idx);
+    ret = show_frame(&player);
     if (ret < 0) {
         LOG_ERR("display_write failed (%d)", ret);
     }
@@ -122,7 +125,7 @@ int main(void)
             continue;
         }
 
-        ret = show_frame(player.frame_idx);
+        ret = show_frame(&player);
         if (ret < 0) {
             LOG_ERR("display_write failed (%d)", ret);
         }

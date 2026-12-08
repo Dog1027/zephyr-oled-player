@@ -16,6 +16,17 @@ config APP_LOOP
 	  the very start: the first round can't be reversed past frame 0.
 	  Without it, playback stops at the first and last frame.
 
+config APP_EASTER_EGG
+	bool "Easter egg"
+	depends on APP_LOOP
+	default y
+	help
+	  Overlay the easter egg clip (written by `just flash-anim` from
+	  app/assets/egg.bin) when reversing across a round boundary after
+	  a full round has been played forward. It follows the timeline and
+	  ends once reversed through all its frames, until the next forward
+	  round boundary arms it again. Does nothing if no egg is in flash.
+
 config APP_TEST_PATTERN
 	bool "Use the test pattern even if an animation is in flash"
 	help
