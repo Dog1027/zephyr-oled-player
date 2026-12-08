@@ -111,7 +111,7 @@ flash-anim: check-env
 
     out = Path("{{build_dir}}") / "anim_partition.bin"
     out.write_bytes(image)
-    print(f"寫入 {frames} 幀（{len(image) // 1024} KB）到 0x{offset:x}")
+    print(f"寫入 {frames} 幀（{len(image) // 1024} KB）到 0x{offset:x}", flush=True)
     ret = subprocess.run(["esptool", "--port", "{{port}}", "--baud", "{{baud}}",
                           "write-flash", hex(offset), str(out)])
     if ret.returncode:
