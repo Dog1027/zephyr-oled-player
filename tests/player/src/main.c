@@ -167,8 +167,11 @@ ZTEST(player_egg, test_needs_loop)
 {
     player_init(&p, N, false);
     player_set_eggs(&p, M1, M2, X);
-    zassert_equal(p.egg_count[0], 0, "no easter eggs without loop");
-    zassert_equal(p.egg_count[1], 0);
+    step_n(1, N);
+    step_n(-1, N);
+    step_n(1, N);
+    zassert_equal(p.egg_state, PLAYER_EGG_IDLE, "no easter eggs without loop");
+    zassert_equal(p.egg, 0);
 }
 
 ZTEST(player_egg, test_first_round_cannot_start_egg1)

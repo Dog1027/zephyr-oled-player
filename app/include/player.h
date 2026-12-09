@@ -10,7 +10,7 @@
  * the last frame continues at frame 0 of the next round, and playing backward rewinds
  * through earlier rounds, down to that power-on frame 0.
  *
- * Easter eggs (loop only): two clips shown instead of the animation, in sequence.
+ * Easter eggs: two clips shown instead of the animation, in sequence.
  *  - Idle: reversing one frame from frame 0 of a round starts egg 1 (the first round
  *    can't be reversed past frame 0, so a full round must be played first).
  *  - Egg 1 follows the timeline: each frame reversed advances it by one frame, playing
@@ -51,7 +51,7 @@ struct player {
 
 void player_init(struct player *p, uint16_t frame_count, bool loop);
 
-/* Enable the easter eggs (ignored without loop). */
+/* Enable the easter eggs. Without loop they never start: frame 0 can't be reversed from. */
 void player_set_eggs(struct player *p, uint16_t egg1_count, uint16_t egg2_count,
                      uint16_t egg2_frame);
 

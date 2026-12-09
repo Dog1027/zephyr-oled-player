@@ -5,17 +5,12 @@ void player_init(struct player *p, uint16_t frame_count, bool loop)
     *p = (struct player){
         .frame_count = frame_count,
         .loop = loop,
-        .egg_state = PLAYER_EGG_IDLE,
     };
 }
 
 void player_set_eggs(struct player *p, uint16_t egg1_count, uint16_t egg2_count,
                      uint16_t egg2_frame)
 {
-    if (!p->loop) {
-        return;
-    }
-
     p->egg_count[0] = egg1_count;
     p->egg_count[1] = egg2_count;
     p->egg2_frame = egg2_frame;

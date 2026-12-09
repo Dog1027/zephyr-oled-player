@@ -114,12 +114,6 @@ void anim_init(void)
         LOG_WRN("Using the test pattern; write an animation with `just flash-anim`");
         flash_area_close(anim_fa);
         anim_fa = NULL;
-        return;
-    }
-
-    if ((egg_frames[0] || egg_frames[1]) && !IS_ENABLED(CONFIG_APP_EASTER_EGG)) {
-        LOG_INF("Easter eggs in flash but CONFIG_APP_EASTER_EGG=n: ignored");
-        egg_frames[0] = egg_frames[1] = 0;
     }
 }
 

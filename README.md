@@ -154,8 +154,8 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 app/
 ├── boards/esp32c3_supermini.overlay  # pins, SPI, SH1106 node, anim partition
 ├── src/main.c                        # display setup, 30 FPS loop
-├── src/player.c                      # hold-to-play state machine, looping, easter egg
-├── src/anim_frames.c                 # reads frames and the easter egg from flash, or the test pattern
+├── src/player.c                      # hold-to-play state machine, looping, easter eggs
+├── src/anim_frames.c                 # reads frames and the easter eggs from flash, or the test pattern
 ├── src/touch_rc.c                    # RC measurement, calibration, scan thread
 ├── src/touch_filter.c                # baseline, thresholds, hysteresis, debounce
 └── assets/anim.bin

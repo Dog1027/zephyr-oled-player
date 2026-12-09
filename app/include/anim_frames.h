@@ -36,7 +36,7 @@ uint16_t anim_frame_count(void);
 /* Copy frame idx (< anim_frame_count()) into buf, which must hold FRAME_SIZE bytes in RAM. */
 void anim_frame_get(uint16_t idx, uint8_t *buf);
 
-/* Number of frames of easter egg 1 or 2 in flash (0 = none, or CONFIG_APP_EASTER_EGG=n). */
+/* Number of frames of easter egg 1 or 2 in flash (0 = none). */
 uint16_t anim_egg_count(uint8_t egg);
 
 /* Copy frame idx (< anim_egg_count(egg)) of easter egg 1 or 2 into buf (FRAME_SIZE bytes). */

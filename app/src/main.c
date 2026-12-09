@@ -99,12 +99,15 @@ int main(void)
     player_init(&player, anim_frame_count(), IS_ENABLED(CONFIG_APP_LOOP));
     LOG_INF("%u frames at %d FPS%s", player.frame_count, FPS, player.loop ? ", looping" : "");
 #ifdef CONFIG_APP_EASTER_EGG
-    player_set_eggs(&player, anim_egg_count(1), anim_egg_count(2), CONFIG_APP_EASTER_EGG2_FRAME);
-    if (anim_egg_count(1) || anim_egg_count(2)) {
-        LOG_INF("Easter eggs: %u + %u frames, egg 2 from frame %d", anim_egg_count(1),
-                anim_egg_count(2), CONFIG_APP_EASTER_EGG2_FRAME);
+    uint16_t egg1 = anim_egg_count(1);
+    uint16_t egg2 = anim_egg_count(2);
+
+    player_set_eggs(&player, egg1, egg2, CONFIG_APP_EASTER_EGG2_FRAME);
+    if (egg1 || egg2) {
+        LOG_INF("Easter eggs: %u + %u frames, egg 2 from frame %d", egg1, egg2,
+                CONFIG_APP_EASTER_EGG2_FRAME);
     }
-    if (anim_egg_count(2) && CONFIG_APP_EASTER_EGG2_FRAME >= player.frame_count) {
+    if (egg2 && CONFIG_APP_EASTER_EGG2_FRAME >= player.frame_count) {
         LOG_WRN("CONFIG_APP_EASTER_EGG2_FRAME=%d is past the last frame: egg 2 never starts",
                 CONFIG_APP_EASTER_EGG2_FRAME);
     }
