@@ -9,19 +9,19 @@ A Zephyr RTOS app that plays a 1-bit animation on an **SH1106 128x64 OLED** (SPI
 Playback runs at a fixed 30 FPS and loops along a timeline that starts at power-on:
 
 * Playing forward past the last frame continues at frame 0.
-* Reversing rewinds through the rounds already played, but stops at the very start. The first round can't be reversed past frame 0.
+* Reversing rewinds through the rounds already played.
 
-With `CONFIG_APP_LOOP=n`, playback instead stops at the first and last frame.
+In every mode, playback never reverses past frame 0 at power-on. With `CONFIG_APP_LOOP=n`, playback stops at the first and last frame.
 
-### Easter egg
+### Easter eggs
 
-A second clip can be OR'd over the animation (its lit pixels are added on top):
+Two clips that are shown instead of the animation, in sequence:
 
-* Playing forward across a round boundary (last frame → frame 0) arms the easter egg.
-* Reversing across a round boundary while it is armed starts it. It follows the timeline: each frame reversed advances it by one frame. Releasing B freezes it on screen, and playing forward steps it back.
-* Once reversed through all its frames, it disappears and stays locked until you play forward across a round boundary again.
+1. **Egg 1**: reversing one frame from frame 0 (so not in the first round) starts it. It follows the timeline: each frame reversed advances it, releasing B freezes it, playing forward steps it back (back at frame 0 it hides, and can be started again).
+2. Once egg 1 has been reversed through, egg 2 is unlocked. **Egg 2**: playing forward one frame from frame `CONFIG_APP_EASTER_EGG2_FRAME` starts it. It follows the timeline the other way: playing forward advances it, reversing steps it back.
+3. Once egg 2 has been played through, the sequence starts over from egg 1.
 
-It needs `CONFIG_APP_LOOP=y` and an `egg.bin` (see [Animation](#animation)). Turn it off with `CONFIG_APP_EASTER_EGG=n`.
+A missing clip is skipped. They need `CONFIG_APP_LOOP=y` and `egg.bin` / `egg2.bin` (see [Animation](#animation)). Turn them off with `CONFIG_APP_EASTER_EGG=n`.
 
 The bundled animation is `teapot` (900 frames, 30 s).
 
@@ -76,7 +76,7 @@ The toolchain runs in a Podman dev container. Open the repo in VS Code and choos
 just build        # build into ./build (extra args go to west build)
 just rebuild      # pristine build
 just flash        # flash the firmware (port set in justfile, default /host/dev/ttyACM0)
-just flash-anim   # write app/assets/anim.bin (+ egg.bin) to the animation partition
+just flash-anim   # write app/assets/anim.bin (+ egg.bin, egg2.bin) to the animation partition
 just monitor      # serial monitor
 just run          # build + flash + monitor
 just test         # unit tests on native_sim
@@ -95,16 +95,17 @@ Each frame is 1024 bytes in SH1106 page layout:
 
 `app/assets/anim.bin` holds the frames back to back, with no header, so frames = file size / 1024.
 
-The animation is not part of the firmware. It lives in its own 2688 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 2687 frames ≈ 89 s, animation and easter egg together). Changing it needs no rebuild and takes a few seconds:
+The animation is not part of the firmware. It lives in its own 2688 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 2687 frames ≈ 89 s, animation and easter eggs together). Changing it needs no rebuild and takes a few seconds:
 
 ```sh
 just anim ../letter/out/teapot   # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
-just egg ../letter/out/cup       # optional, on the host: the easter egg clip → app/assets/egg.bin
-just flash-anim                  # in the container: write both to the board over USB
+just egg ../letter/out/cup       # optional, on the host: easter egg 1 → app/assets/egg.bin
+just egg2 ../letter/out/cup2     # optional, on the host: easter egg 2 → app/assets/egg2.bin
+just flash-anim                  # in the container: write them all to the board over USB
 ```
 
-* `just anim` and `just egg` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg none` removes the easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
-* `just flash-anim` writes the animation followed by the easter egg, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 2687 frames. It reads the partition address from the last build, so run `just build` once first.
+* `just anim`, `just egg` and `just egg2` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg none` / `just egg2 none` remove an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
+* `just flash-anim` writes the animation followed by easter eggs 1 and 2, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 2687 frames. It reads the partition address from the last build, so run `just build` once first.
 * At boot the firmware checks the header and CRC (about 0.25 s). If nothing valid is in flash, it shows a built-in test pattern.
 * `just flash` only writes the firmware, so the animation survives firmware updates. On a new board, run both `just flash` and `just flash-anim`.
 
@@ -115,7 +116,8 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `CONFIG_APP_LOOP` | `y` | Loop along the timeline; `n` stops at the first and last frame |
-| `CONFIG_APP_EASTER_EGG` | `y` | Overlay the easter egg clip when reversing after a full round |
+| `CONFIG_APP_EASTER_EGG` | `y` | Easter eggs 1 and 2 (see above) |
+| `CONFIG_APP_EASTER_EGG2_FRAME` | `0` | Playing forward from this frame starts egg 2 |
 | `CONFIG_APP_AUTOPLAY` | `n` | Ignore touch and ping-pong through the animation |
 | `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if an animation is in flash |
 | `CONFIG_APP_TOUCH_PRESS_PCT` | `15` | Press threshold, % above baseline |

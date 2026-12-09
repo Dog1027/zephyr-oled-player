@@ -12,8 +12,8 @@ config APP_LOOP
 	default y
 	help
 	  Playing forward past the last frame continues at frame 0. Playing
-	  backward rewinds through the rounds already played, but stops at
-	  the very start: the first round can't be reversed past frame 0.
+	  backward rewinds through the rounds already played. In every mode
+	  playback never reverses past frame 0 at power-on.
 	  Without it, playback stops at the first and last frame.
 
 config APP_EASTER_EGG
@@ -21,11 +21,22 @@ config APP_EASTER_EGG
 	depends on APP_LOOP
 	default y
 	help
-	  Overlay the easter egg clip (written by `just flash-anim` from
-	  app/assets/egg.bin) when reversing across a round boundary after
-	  a full round has been played forward. It follows the timeline and
-	  ends once reversed through all its frames, until the next forward
-	  round boundary arms it again. Does nothing if no egg is in flash.
+	  Two clips (app/assets/egg.bin and egg2.bin, written by
+	  `just flash-anim`) shown instead of the animation, in sequence:
+	  reversing one frame from frame 0 (after the first round) plays
+	  egg 1 along the timeline; once it has been reversed through,
+	  playing forward one frame from APP_EASTER_EGG2_FRAME plays egg 2.
+	  When egg 2 has been played through, it starts over. Does nothing
+	  if no egg is in flash.
+
+config APP_EASTER_EGG2_FRAME
+	int "Animation frame that starts easter egg 2"
+	depends on APP_EASTER_EGG
+	default 0
+	range 0 65534
+	help
+	  After egg 1, playing forward one frame from this animation frame
+	  (counted from 0) starts egg 2.
 
 config APP_TEST_PATTERN
 	bool "Use the test pattern even if an animation is in flash"

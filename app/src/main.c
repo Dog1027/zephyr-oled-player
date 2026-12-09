@@ -26,9 +26,10 @@ static int show_frame(const struct player *p)
         .pitch = FRAME_WIDTH,
     };
 
-    anim_frame_get(p->frame_idx, frame_buf);
-    if (p->egg_idx != PLAYER_NO_EGG) {
-        anim_egg_overlay(p->egg_idx, frame_buf);
+    if (p->egg) {
+        anim_egg_get(p->egg, p->egg_idx, frame_buf);
+    } else {
+        anim_frame_get(p->frame_idx, frame_buf);
     }
 
     return display_write(display, 0, 0, &desc, frame_buf);
@@ -95,9 +96,19 @@ int main(void)
     }
 
     anim_init();
-    player_init(&player, anim_frame_count(), IS_ENABLED(CONFIG_APP_LOOP), anim_egg_count());
-    LOG_INF("%u frames at %d FPS%s%s", player.frame_count, FPS,
-            player.loop ? ", looping" : "", player.egg_count ? ", easter egg on" : "");
+    player_init(&player, anim_frame_count(), IS_ENABLED(CONFIG_APP_LOOP));
+    LOG_INF("%u frames at %d FPS%s", player.frame_count, FPS, player.loop ? ", looping" : "");
+#ifdef CONFIG_APP_EASTER_EGG
+    player_set_eggs(&player, anim_egg_count(1), anim_egg_count(2), CONFIG_APP_EASTER_EGG2_FRAME);
+    if (anim_egg_count(1) || anim_egg_count(2)) {
+        LOG_INF("Easter eggs: %u + %u frames, egg 2 from frame %d", anim_egg_count(1),
+                anim_egg_count(2), CONFIG_APP_EASTER_EGG2_FRAME);
+    }
+    if (anim_egg_count(2) && CONFIG_APP_EASTER_EGG2_FRAME >= player.frame_count) {
+        LOG_WRN("CONFIG_APP_EASTER_EGG2_FRAME=%d is past the last frame: egg 2 never starts",
+                CONFIG_APP_EASTER_EGG2_FRAME);
+    }
+#endif
 
     ret = show_frame(&player);
     if (ret < 0) {
