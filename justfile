@@ -40,7 +40,7 @@ _import $src $kind:
 
     FRAME_SIZE = 1024
     FPS = 30                  # the player runs at a fixed 30 FPS
-    MAX_FRAMES = (0x250000 - 32) // FRAME_SIZE   # anim_partition (2368 KB) incl. a 32-byte header
+    MAX_FRAMES = (0x2a0000 - 32) // FRAME_SIZE   # anim_partition (2688 KB) incl. a 32-byte header
 
     def fail(msg):
         sys.exit(f"錯誤：{msg}")
@@ -81,7 +81,7 @@ _import $src $kind:
             fail(f"meta.json frames={meta['frames']}，但檔案是 {frames} 幀")
 
     if frames > MAX_FRAMES:
-        fail(f"{frames} 幀放不進 2368 KB 的動畫分區（動畫加彩蛋上限 {MAX_FRAMES} 幀）")
+        fail(f"{frames} 幀放不進 2688 KB 的動畫分區（動畫加彩蛋上限 {MAX_FRAMES} 幀）")
 
     if dest.is_file() and filecmp.cmp(src, dest, shallow=False):
         print(f"{dest} 已經是這個{name}（{frames} 幀）")
