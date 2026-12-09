@@ -95,7 +95,7 @@ Each frame is 1024 bytes in SH1106 page layout:
 
 `app/assets/anim.bin` holds the frames back to back, with no header, so frames = file size / 1024.
 
-The animation is not part of the firmware. It lives in its own 2688 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 2687 frames ≈ 89 s, animation and easter eggs together). Changing it needs no rebuild and takes a few seconds:
+The animation is not part of the firmware. It lives in its own 3072 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 3071 frames ≈ 102 s, animation and easter eggs together). Changing it needs no rebuild and takes a few seconds:
 
 ```sh
 just anim ../letter/out/teapot   # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
@@ -105,7 +105,7 @@ just flash-anim                  # in the container: write them all to the board
 ```
 
 * `just anim`, `just egg` and `just egg2` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg none` / `just egg2 none` remove an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
-* `just flash-anim` writes the animation followed by easter eggs 1 and 2, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 2687 frames. It reads the partition address from the last build, so run `just build` once first.
+* `just flash-anim` writes the animation followed by easter eggs 1 and 2, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 3071 frames. It reads the partition address from the last build, so run `just build` once first.
 * At boot the firmware checks the header and CRC (about 0.25 s). If nothing valid is in flash, it shows a built-in test pattern.
 * `just flash` only writes the firmware, so the animation survives firmware updates. On a new board, run both `just flash` and `just flash-anim`.
 
