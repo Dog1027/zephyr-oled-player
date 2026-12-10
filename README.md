@@ -22,7 +22,7 @@ Up to three clips, played in order (egg 1, then 2, then 3). They all work the sa
 * **Played through**, the animation continues at the egg's resume frame (`CONFIG_APP_EASTER_EGGn_RESUME_FRAME`), the nearest one in the egg's direction. With `-1` it continues as if the clip had replaced the frames it covers.
 * After egg 3, the sequence starts over from egg 1 once another round has been played forward. A missing egg is skipped.
 
-By default egg 1 reverses from frame 0, egg 2 plays forward and egg 3 reverses. Make every clip in normal (forward) order. They need `CONFIG_APP_LOOP=y` (see [Animation](#animation)); turn them off with `CONFIG_APP_EASTER_EGG=n`.
+By default egg 1 reverses from frame 0, and eggs 2 and 3 play forward. Make every clip in normal (forward) order. They need `CONFIG_APP_LOOP=y` (see [Animation](#animation)); turn them off with `CONFIG_APP_EASTER_EGG=n`.
 
 The bundled animation is `teapot` (900 frames, 30 s).
 
@@ -120,7 +120,7 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 | `CONFIG_APP_LOOP` | `y` | Loop along the timeline; `n` stops at the first and last frame |
 | `CONFIG_APP_EASTER_EGG` | `y` | Easter eggs (see above) |
 | `CONFIG_APP_EASTER_EGGn_FRAME` | `0` | Start frame of egg n (1–3) |
-| `CONFIG_APP_EASTER_EGGn_REVERSE` | `y` / `n` / `y` | Egg n starts when reversing (`y`) or playing forward (`n`) from it |
+| `CONFIG_APP_EASTER_EGGn_REVERSE` | `y` / `n` / `n` | Egg n starts when reversing (`y`) or playing forward (`n`) from it |
 | `CONFIG_APP_EASTER_EGGn_RESUME_FRAME` | `-1` | Frame to continue at after egg n (`-1`: right after the frames it covers) |
 | `CONFIG_APP_AUTOPLAY` | `n` | Ignore touch and ping-pong through the animation |
 | `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if an animation is in flash |

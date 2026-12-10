@@ -99,7 +99,7 @@ config APP_EASTER_EGG3_FRAME
 config APP_EASTER_EGG3_REVERSE
 	bool "Easter egg 3: started by reversing"
 	depends on APP_EASTER_EGG
-	default y
+	default n
 	help
 	  y: reversing from the start frame starts it, and its clip is shown
 	  backwards. n: playing forward from the start frame starts it.
