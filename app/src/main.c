@@ -42,6 +42,10 @@ static int display_setup(void)
         return -ENODEV;
     }
 
+    /* The driver turns the panel on with whatever noise is in its RAM at power-up:
+     * keep it dark until the first frame is written. */
+    display_blanking_on(display);
+
     display_get_capabilities(display, &caps);
     if (caps.x_resolution != FRAME_WIDTH || caps.y_resolution != FRAME_HEIGHT ||
         caps.screen_info != SCREEN_INFO_MONO_VTILED) {
