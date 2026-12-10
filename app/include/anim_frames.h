@@ -22,13 +22,14 @@
 /*
  * Partition image header, little-endian. Must match the flash-anim recipe in the justfile.
  *   0 magic "OANI"   4 version   6 header size   8 frames   10 width   12 height
- *  14 fps           16 crc32    20 egg 1 frames 22 egg 2 frames   24..31 zero
- * The animation frames follow the header, then the frames of easter egg 1 and 2 (if any).
+ *  14 fps           16 crc32    20, 22, 24 frames of easter eggs 1, 2, 3   26..31 zero
+ * The animation frames follow the header, then the frames of the easter eggs (if any).
  * crc32 (IEEE, as zlib.crc32) covers all frame data after the header.
  */
 #define ANIM_HDR_MAGIC   "OANI"
 #define ANIM_HDR_VERSION 1
 #define ANIM_HDR_SIZE    32
+#define ANIM_EGGS        3
 
 /* Find the animation in flash (or fall back to the test pattern). Call once before the rest. */
 void anim_init(void);
@@ -39,10 +40,10 @@ uint16_t anim_frame_count(void);
 /* Copy frame idx (< anim_frame_count()) into buf, which must hold FRAME_SIZE bytes in RAM. */
 void anim_frame_get(uint16_t idx, uint8_t *buf);
 
-/* Number of frames of easter egg 1 or 2 in flash (0 = none). */
+/* Number of frames of easter egg 1..ANIM_EGGS in flash (0 = none). */
 uint16_t anim_egg_count(uint8_t egg);
 
-/* Copy frame idx (< anim_egg_count(egg)) of easter egg 1 or 2 into buf (FRAME_SIZE bytes). */
+/* Copy frame idx (< anim_egg_count(egg)) of easter egg 1..ANIM_EGGS into buf (FRAME_SIZE bytes). */
 void anim_egg_get(uint8_t egg, uint16_t idx, uint8_t *buf);
 
 #endif /* ANIM_FRAMES_H_ */

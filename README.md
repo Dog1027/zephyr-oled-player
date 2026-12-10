@@ -15,13 +15,20 @@ In every mode, playback never reverses past frame 0 at power-on. With `CONFIG_AP
 
 ### Easter eggs
 
-Two clips that are shown instead of the animation, in sequence:
+Up to three clips that replace part of the animation, played in order:
 
-1. **Egg 1**: reversing one frame from frame 0 (so not in the first round) starts it. It replaces the last frames of the previous round, so it plays backwards from its last frame. Back at frame 0 it hides, and can be started again.
-2. Once egg 1 has been reversed through, egg 2 is unlocked. **Egg 2**: playing forward one frame from frame `CONFIG_APP_EASTER_EGG2_FRAME` starts it. It replaces the frames after that one, played forwards. Back at that frame it hides, and can be started again.
-3. Once egg 2 has been played through, the sequence starts over from egg 1.
+| Egg | Starts when | Replaces |
+| :--- | :--- | :--- |
+| 1 | reversing one frame from frame 0 | the last frames of the round, played backwards |
+| 2 | playing forward one frame from `CONFIG_APP_EASTER_EGG2_FRAME` | the frames after it, played forward |
+| 3 | reversing one frame from `CONFIG_APP_EASTER_EGG3_FRAME` | the frames before it, played backwards |
 
-Both follow the timeline: releasing the keys freezes them, the other key steps them back. Make both clips in normal (forward) order, aligned with the animation frames they replace. A missing clip is skipped. They need `CONFIG_APP_LOOP=y` and `egg.bin` / `egg2.bin` (see [Animation](#animation)). Turn them off with `CONFIG_APP_EASTER_EGG=n`.
+* Nothing starts before the first round has been played forward.
+* Each egg waits until the previous one has been played through. A missing egg is skipped.
+* The eggs follow the timeline: releasing the keys freezes them, the other key steps them back, and back at their start frame they hide (and can start again).
+* After egg 3, the sequence starts over from egg 1 once another round has been played forward.
+
+Make every clip in normal (forward) order, aligned with the animation frames it replaces. The eggs must not overlap (a warning is logged at boot if they do). They need `CONFIG_APP_LOOP=y` (see [Animation](#animation)); turn them off with `CONFIG_APP_EASTER_EGG=n`.
 
 The bundled animation is `teapot` (900 frames, 30 s).
 
@@ -76,7 +83,7 @@ The toolchain runs in a Podman dev container. Open the repo in VS Code and choos
 just build        # build into ./build (extra args go to west build)
 just rebuild      # pristine build
 just flash        # flash the firmware (port set in justfile, default /host/dev/ttyACM0)
-just flash-anim   # write app/assets/anim.bin (+ egg.bin, egg2.bin) to the animation partition
+just flash-anim   # write app/assets/anim.bin (+ egg*.bin) to the animation partition
 just monitor      # serial monitor
 just run          # build + flash + monitor
 just test         # unit tests on native_sim
@@ -101,11 +108,12 @@ The animation is not part of the firmware. It lives in its own 3072 KB flash par
 just anim ../letter/out/teapot   # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
 just egg ../letter/out/cup       # optional, on the host: easter egg 1 → app/assets/egg.bin
 just egg2 ../letter/out/cup2     # optional, on the host: easter egg 2 → app/assets/egg2.bin
+just egg3 ../letter/out/cup3     # optional, on the host: easter egg 3 → app/assets/egg3.bin
 just flash-anim                  # in the container: write them all to the board over USB
 ```
 
-* `just anim`, `just egg` and `just egg2` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg none` / `just egg2 none` remove an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
-* `just flash-anim` writes the animation followed by easter eggs 1 and 2, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 3071 frames. It reads the partition address from the last build, so run `just build` once first.
+* `just anim` and `just egg` / `egg2` / `egg3` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg none` (or `egg2 none`, `egg3 none`) removes an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
+* `just flash-anim` writes the animation followed by easter eggs 1 to 3, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 3071 frames. It reads the partition address from the last build, so run `just build` once first.
 * At boot the firmware checks the header and CRC (about 0.25 s). If nothing valid is in flash, it shows a built-in test pattern.
 * `just flash` only writes the firmware, so the animation survives firmware updates. On a new board, run both `just flash` and `just flash-anim`.
 
@@ -116,8 +124,9 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `CONFIG_APP_LOOP` | `y` | Loop along the timeline; `n` stops at the first and last frame |
-| `CONFIG_APP_EASTER_EGG` | `y` | Easter eggs 1 and 2 (see above) |
+| `CONFIG_APP_EASTER_EGG` | `y` | Easter eggs (see above) |
 | `CONFIG_APP_EASTER_EGG2_FRAME` | `0` | Playing forward from this frame starts egg 2 |
+| `CONFIG_APP_EASTER_EGG3_FRAME` | `0` | Reversing from this frame starts egg 3 |
 | `CONFIG_APP_AUTOPLAY` | `n` | Ignore touch and ping-pong through the animation |
 | `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if an animation is in flash |
 | `CONFIG_APP_TOUCH_PRESS_PCT` | `15` | Press threshold, % above baseline |

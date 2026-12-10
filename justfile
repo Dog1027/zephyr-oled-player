@@ -28,13 +28,18 @@ monitor:
 # Copy an animation (frames.bin or its folder) into app/assets/anim.bin
 anim src: (_import src "anim")
 
-# Easter egg 1 plays when reversing past frame 0 after a full round; egg 2 after it, when
-# playing forward from CONFIG_APP_EASTER_EGG2_FRAME (see README). `just egg none` removes it.
+# Easter eggs replace part of the animation, in order: egg 1 when reversing from frame 0,
+# egg 2 playing forward from CONFIG_APP_EASTER_EGG2_FRAME, egg 3 reversing from
+# CONFIG_APP_EASTER_EGG3_FRAME (see README). Make them in forward order.
+# `just egg none` (egg2 none, egg3 none) removes one.
 # Copy easter egg 1 (frames.bin or its folder) into app/assets/egg.bin
 egg src: (_import src "egg")
 
 # Copy easter egg 2 (frames.bin or its folder) into app/assets/egg2.bin
 egg2 src: (_import src "egg2")
+
+# Copy easter egg 3 (frames.bin or its folder) into app/assets/egg3.bin
+egg3 src: (_import src "egg3")
 
 _import $src $kind:
     #!/usr/bin/env python3
@@ -48,7 +53,7 @@ _import $src $kind:
         sys.exit(f"錯誤：{msg}")
 
     kind = os.environ["kind"]
-    name = {"anim": "動畫", "egg": "彩蛋1", "egg2": "彩蛋2"}[kind]
+    name = {"anim": "動畫", "egg": "彩蛋1", "egg2": "彩蛋2", "egg3": "彩蛋3"}[kind]
     dest = Path("{{app_dir}}") / "assets" / f"{kind}.bin"
 
     if kind != "anim" and os.environ["src"] == "none":
@@ -100,9 +105,9 @@ flash-anim: check-env
 
     FRAME_SIZE = 1024
     # Header layout must match app/include/anim_frames.h: magic, version, header size,
-    # frames, width, height, fps, CRC32 of all frame data, egg 1 and egg 2 frames, zero padding
+    # frames, width, height, fps, CRC32 of all frame data, easter egg 1..3 frames, zero padding
     # to 32 bytes.
-    HDR = struct.Struct("<4sHHHHHHIHH8x")
+    HDR = struct.Struct("<4sHHHHHHIHHH6x")
 
     def fail(msg):
         sys.exit(f"錯誤：{msg}")
@@ -117,9 +122,10 @@ flash-anim: check-env
     if not (assets / "anim.bin").is_file():
         fail(f"找不到 {assets / 'anim.bin'}，先用 just anim <位置> 放入動畫")
     anim = load(assets / "anim.bin")
-    egg = load(assets / "egg.bin") if (assets / "egg.bin").is_file() else b""
-    egg2 = load(assets / "egg2.bin") if (assets / "egg2.bin").is_file() else b""
-    frames, eggs, eggs2 = (len(d) // FRAME_SIZE for d in (anim, egg, egg2))
+    eggs = [load(f) if f.is_file() else b"" for f in
+            (assets / "egg.bin", assets / "egg2.bin", assets / "egg3.bin")]
+    frames = len(anim) // FRAME_SIZE
+    egg_frames = [len(d) // FRAME_SIZE for d in eggs]
 
     dts = Path("{{build_dir}}") / "zephyr" / "zephyr.dts"
     if not dts.is_file():
@@ -130,15 +136,15 @@ flash-anim: check-env
         fail(f"{dts} 裡沒有 anim_partition，請重新 just build")
     offset, part_size = int(m[1], 16), int(m[2], 16)
 
-    data = anim + egg + egg2
-    image = HDR.pack(b"OANI", 1, HDR.size, frames, 128, 64, 30, zlib.crc32(data), eggs,
-                     eggs2) + data
+    data = anim + b"".join(eggs)
+    image = HDR.pack(b"OANI", 1, HDR.size, frames, 128, 64, 30, zlib.crc32(data),
+                     *egg_frames) + data
     if len(image) > part_size:
-        fail(f"動畫加彩蛋共 {frames + eggs + eggs2} 幀，超過分區上限 {(part_size - HDR.size) // FRAME_SIZE} 幀")
+        fail(f"動畫加彩蛋共 {frames + sum(egg_frames)} 幀，超過分區上限 {(part_size - HDR.size) // FRAME_SIZE} 幀")
 
     out = Path("{{build_dir}}") / "anim_partition.bin"
     out.write_bytes(image)
-    print(f"寫入動畫 {frames} 幀、彩蛋1 {eggs} 幀、彩蛋2 {eggs2} 幀（{len(image) // 1024} KB）到 0x{offset:x}",
+    print(f"寫入動畫 {frames} 幀、彩蛋 {' / '.join(map(str, egg_frames))} 幀（{len(image) // 1024} KB）到 0x{offset:x}",
           flush=True)
     ret = subprocess.run(["esptool", "--port", "{{port}}", "--baud", "{{baud}}",
                           "write-flash", hex(offset), str(out)])

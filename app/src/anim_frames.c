@@ -16,8 +16,8 @@ LOG_MODULE_REGISTER(anim, LOG_LEVEL_INF);
 static const struct flash_area *anim_fa;
 /* Frames in flash; 0 = use the test pattern. */
 static uint16_t flash_frames;
-/* Frames of easter egg 1 and 2, stored in that order after the animation frames. */
-static uint16_t egg_frames[2];
+/* Frames of each easter egg, stored in order after the animation frames. */
+static uint16_t egg_frames[ANIM_EGGS];
 
 /* Validate the partition image; returns 0 and sets flash_frames / egg_frames, or a negative errno. */
 static int check_flash_anim(const struct flash_area *fa)
@@ -41,9 +41,13 @@ static int check_flash_anim(const struct flash_area *fa)
     uint16_t height = sys_get_le16(&hdr[12]);
     uint16_t fps = sys_get_le16(&hdr[14]);
     uint32_t crc = sys_get_le32(&hdr[16]);
-    uint16_t egg1 = sys_get_le16(&hdr[20]);
-    uint16_t egg2 = sys_get_le16(&hdr[22]);
-    size_t total = (size_t)frames + egg1 + egg2;
+    uint16_t eggs[ANIM_EGGS];
+    size_t total = frames;
+
+    for (int i = 0; i < ANIM_EGGS; i++) {
+        eggs[i] = sys_get_le16(&hdr[20 + 2 * i]);
+        total += eggs[i];
+    }
 
     if (version != ANIM_HDR_VERSION || hdr_size != ANIM_HDR_SIZE) {
         LOG_ERR("Unsupported animation header (version %u, size %u)", version, hdr_size);
@@ -54,8 +58,7 @@ static int check_flash_anim(const struct flash_area *fa)
         return -ENOTSUP;
     }
     if (frames == 0 || ANIM_HDR_SIZE + total * FRAME_SIZE > fa->fa_size) {
-        LOG_ERR("Animation (%u + %u + %u egg frames) does not fit the partition", frames, egg1,
-                egg2);
+        LOG_ERR("Animation (%zu frames with the easter eggs) does not fit the partition", total);
         return -EINVAL;
     }
     if (fps != ANIM_FPS) {
@@ -82,12 +85,11 @@ static int check_flash_anim(const struct flash_area *fa)
         LOG_ERR("Animation CRC mismatch (0x%08x, header 0x%08x): flash it again", calc, crc);
         return -EBADMSG;
     }
-    LOG_INF("Animation in flash: %u frames, easter eggs %u + %u frames, CRC checked in %lld ms",
-            frames, egg1, egg2, k_uptime_get() - t0);
+    LOG_INF("Animation in flash: %u frames, easter eggs %u + %u + %u frames, CRC checked in "
+            "%lld ms", frames, eggs[0], eggs[1], eggs[2], k_uptime_get() - t0);
 
     flash_frames = frames;
-    egg_frames[0] = egg1;
-    egg_frames[1] = egg2;
+    memcpy(egg_frames, eggs, sizeof(egg_frames));
 
     return 0;
 }
@@ -180,7 +182,7 @@ void anim_frame_get(uint16_t idx, uint8_t *buf)
 
 uint16_t anim_egg_count(uint8_t egg)
 {
-    return (egg == 1 || egg == 2) ? egg_frames[egg - 1] : 0;
+    return (egg >= 1 && egg <= ANIM_EGGS) ? egg_frames[egg - 1] : 0;
 }
 
 void anim_egg_get(uint8_t egg, uint16_t idx, uint8_t *buf)
@@ -190,8 +192,12 @@ void anim_egg_get(uint8_t egg, uint16_t idx, uint8_t *buf)
         return;
     }
 
-    /* Egg 2 follows egg 1, which follows the animation. */
-    off_t frame = (off_t)flash_frames + (egg == 2 ? egg_frames[0] : 0) + idx;
+    /* Each egg follows the ones before it, which follow the animation. */
+    off_t frame = (off_t)flash_frames + idx;
+
+    for (int i = 0; i < egg - 1; i++) {
+        frame += egg_frames[i];
+    }
     int ret = flash_area_read(anim_fa, ANIM_HDR_SIZE + frame * FRAME_SIZE, buf, FRAME_SIZE);
 
     if (ret < 0) {

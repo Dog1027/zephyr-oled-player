@@ -17,28 +17,40 @@ config APP_LOOP
 	  Without it, playback stops at the first and last frame.
 
 config APP_EASTER_EGG
-	bool "Easter egg"
+	bool "Easter eggs"
 	depends on APP_LOOP
 	default y
 	help
-	  Two clips (app/assets/egg.bin and egg2.bin, written by
-	  `just flash-anim`) shown instead of the animation, in sequence:
-	  reversing one frame from frame 0 (after the first round) plays
-	  egg 1 along the timeline; once it has been reversed through,
-	  playing forward one frame from APP_EASTER_EGG2_FRAME plays egg 2.
-	  When egg 2 has been played through, it starts over. Both clips
-	  are in forward order, aligned with the frames they replace (egg 1
-	  the last frames of a round, so it plays backwards). Does nothing
-	  if no egg is in flash.
+	  Up to three clips (app/assets/egg.bin, egg2.bin, egg3.bin, written
+	  by `just flash-anim`) that replace the animation, in order:
+	  egg 1 when reversing from frame 0, egg 2 when playing forward from
+	  APP_EASTER_EGG2_FRAME, egg 3 when reversing from
+	  APP_EASTER_EGG3_FRAME. Each one waits for the previous one to be
+	  played through, and nothing starts before a full round has been
+	  played forward. After egg 3, it starts over once another round has
+	  been played forward. Clips follow the timeline and are stored in
+	  forward order, aligned with the frames they replace (a reversing
+	  egg replaces the frames before its start frame). Does nothing if no
+	  egg is in flash.
 
 config APP_EASTER_EGG2_FRAME
-	int "Animation frame that starts easter egg 2"
+	int "Animation frame that starts easter egg 2 (playing forward)"
 	depends on APP_EASTER_EGG
 	default 0
 	range 0 65534
 	help
-	  After egg 1, playing forward one frame from this animation frame
-	  (counted from 0) starts egg 2.
+	  Playing forward one frame from this animation frame (counted
+	  from 0) starts egg 2, which replaces the frames after it.
+
+config APP_EASTER_EGG3_FRAME
+	int "Animation frame that starts easter egg 3 (reversing)"
+	depends on APP_EASTER_EGG
+	default 0
+	range 0 65534
+	help
+	  Reversing one frame from this animation frame (counted from 0)
+	  starts egg 3, which replaces the frames before it. The eggs must
+	  not overlap (a warning is logged at boot if they do).
 
 config APP_TEST_PATTERN
 	bool "Use the test pattern even if an animation is in flash"
