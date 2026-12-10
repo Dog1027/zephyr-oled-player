@@ -22,35 +22,98 @@ config APP_EASTER_EGG
 	default y
 	help
 	  Up to three clips (app/assets/egg.bin, egg2.bin, egg3.bin, written
-	  by `just flash-anim`) that replace the animation, in order:
-	  egg 1 when reversing from frame 0, egg 2 when playing forward from
-	  APP_EASTER_EGG2_FRAME, egg 3 when reversing from
-	  APP_EASTER_EGG3_FRAME. Each one waits for the previous one to be
-	  played through, and nothing starts before a full round has been
-	  played forward. After egg 3, it starts over once another round has
-	  been played forward. Clips follow the timeline and are stored in
-	  forward order, aligned with the frames they replace (a reversing
-	  egg replaces the frames before its start frame). Does nothing if no
-	  egg is in flash.
+	  by `just flash-anim`), played in order: each starts when playback
+	  moves from its start frame in its direction, once the previous
+	  one has been played through and a full round has been played
+	  forward. While a clip plays, the animation waits at its start
+	  frame; afterwards it continues at the resume frame. After egg 3
+	  the chain starts over once another round has been played forward.
+	  Clips are stored in forward order. Does nothing if no egg is in
+	  flash.
+
+config APP_EASTER_EGG1_FRAME
+	int "Easter egg 1: start frame"
+	depends on APP_EASTER_EGG
+	default 0
+	range 0 65534
+	help
+	  Moving one frame from this animation frame (counted from 0), in
+	  the direction set by APP_EASTER_EGG1_REVERSE, starts egg 1.
+
+config APP_EASTER_EGG1_REVERSE
+	bool "Easter egg 1: started by reversing"
+	depends on APP_EASTER_EGG
+	default y
+	help
+	  y: reversing from the start frame starts it, and its clip is shown
+	  backwards. n: playing forward from the start frame starts it.
+
+config APP_EASTER_EGG1_RESUME_FRAME
+	int "Easter egg 1: resume frame (-1 = right after the frames it covers)"
+	depends on APP_EASTER_EGG
+	default -1
+	range -1 65534
+	help
+	  Animation frame to continue at once egg 1 has been played through:
+	  the nearest one past the start frame, in the egg's direction. -1
+	  continues as if the clip had replaced the frames it covers (clip
+	  length + 1 frames past the start frame).
 
 config APP_EASTER_EGG2_FRAME
-	int "Animation frame that starts easter egg 2 (playing forward)"
+	int "Easter egg 2: start frame"
 	depends on APP_EASTER_EGG
 	default 0
 	range 0 65534
 	help
-	  Playing forward one frame from this animation frame (counted
-	  from 0) starts egg 2, which replaces the frames after it.
+	  Moving one frame from this animation frame (counted from 0), in
+	  the direction set by APP_EASTER_EGG2_REVERSE, starts egg 2.
+
+config APP_EASTER_EGG2_REVERSE
+	bool "Easter egg 2: started by reversing"
+	depends on APP_EASTER_EGG
+	default n
+	help
+	  y: reversing from the start frame starts it, and its clip is shown
+	  backwards. n: playing forward from the start frame starts it.
+
+config APP_EASTER_EGG2_RESUME_FRAME
+	int "Easter egg 2: resume frame (-1 = right after the frames it covers)"
+	depends on APP_EASTER_EGG
+	default -1
+	range -1 65534
+	help
+	  Animation frame to continue at once egg 2 has been played through:
+	  the nearest one past the start frame, in the egg's direction. -1
+	  continues as if the clip had replaced the frames it covers (clip
+	  length + 1 frames past the start frame).
 
 config APP_EASTER_EGG3_FRAME
-	int "Animation frame that starts easter egg 3 (reversing)"
+	int "Easter egg 3: start frame"
 	depends on APP_EASTER_EGG
 	default 0
 	range 0 65534
 	help
-	  Reversing one frame from this animation frame (counted from 0)
-	  starts egg 3, which replaces the frames before it. The eggs must
-	  not overlap (a warning is logged at boot if they do).
+	  Moving one frame from this animation frame (counted from 0), in
+	  the direction set by APP_EASTER_EGG3_REVERSE, starts egg 3.
+
+config APP_EASTER_EGG3_REVERSE
+	bool "Easter egg 3: started by reversing"
+	depends on APP_EASTER_EGG
+	default y
+	help
+	  y: reversing from the start frame starts it, and its clip is shown
+	  backwards. n: playing forward from the start frame starts it.
+
+config APP_EASTER_EGG3_RESUME_FRAME
+	int "Easter egg 3: resume frame (-1 = right after the frames it covers)"
+	depends on APP_EASTER_EGG
+	default -1
+	range -1 65534
+	help
+	  Animation frame to continue at once egg 3 has been played through:
+	  the nearest one past the start frame, in the egg's direction. -1
+	  continues as if the clip had replaced the frames it covers (clip
+	  length + 1 frames past the start frame).
 
 config APP_TEST_PATTERN
 	bool "Use the test pattern even if an animation is in flash"

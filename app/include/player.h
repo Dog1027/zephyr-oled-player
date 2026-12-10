@@ -10,19 +10,18 @@
  * the last frame continues at frame 0 of the next round, and playing backward rewinds
  * through earlier rounds, down to that power-on frame 0.
  *
- * Easter eggs (loop only): up to PLAYER_EGGS clips that replace the animation, played in
- * order (egg 1, then 2, then 3; a missing egg is skipped).
- *  - Each egg has a start frame and a direction. The next egg in line starts when playback
- *    crosses its start frame in that direction (one frame from it), provided the chain is
- *    armed: playing forward across a round boundary (last frame -> frame 0) arms it, so
- *    nothing happens in the first round.
- *  - A forward egg replaces the frames after its start frame, played forward. A reverse egg
- *    replaces the frames before it and plays backwards from its last frame. Clips are
- *    always stored in forward order, aligned with the frames they replace.
- *  - The eggs follow the timeline: releasing the keys freezes them, the other key steps
- *    them back, and back at the start frame they hide (and can start again).
- *  - Played through, the next egg is in line. After the last one the chain starts over
- *    at the first egg, but only once armed again by another forward round.
+ * Easter eggs (loop only): up to PLAYER_EGGS clips played in order (egg 1, then 2, then 3;
+ * a missing egg is skipped). All of them work the same way, set by struct player_egg:
+ *  - The egg in line starts when playback moves one frame from its start frame in its
+ *    direction, provided the chain is armed: playing forward across a round boundary
+ *    (last frame -> frame 0) arms it, so nothing starts in the first round.
+ *  - While it plays the animation timeline stays at the start frame. Keys in the egg's
+ *    direction advance the egg; the other key steps it back, and back at the start it
+ *    hides (and can start again). A reversing egg shows its clip backwards: clips are
+ *    always stored in forward order.
+ *  - Played through, the timeline jumps to the egg's resume frame, the nearest one in the
+ *    egg's direction (never before the power-on frame 0), and the next egg is in line.
+ *    After the last one the chain starts over, once armed again by another forward round.
  */
 #ifndef PLAYER_H_
 #define PLAYER_H_
@@ -32,10 +31,15 @@
 
 #define PLAYER_EGGS 3
 
+/* No resume frame: continue count + 1 frames past the start frame, as if the clip had
+ * replaced the frames it covered. */
+#define PLAYER_RESUME_AFTER (-1)
+
 struct player_egg {
     uint16_t count; /* clip length, 0 = none */
     uint16_t start; /* animation frame it starts from */
-    int8_t dir;     /* +1: starts playing forward from start; -1: reversing from it */
+    int8_t dir;     /* +1: started playing forward from start; -1: reversing from it */
+    int32_t resume; /* animation frame to continue at, or PLAYER_RESUME_AFTER */
 };
 
 struct player {
@@ -48,20 +52,16 @@ struct player {
     struct player_egg eggs[PLAYER_EGGS];
     uint8_t egg_next;    /* index of the egg in line */
     bool egg_armed;      /* a forward round boundary was crossed since the chain started */
-    bool egg_running;    /* the egg in line is replacing the animation */
-    uint32_t egg_anchor; /* pos it started from */
+    uint16_t egg_played; /* frames of the egg in line played, 0 = not running */
     uint8_t egg;         /* egg to show instead of frame_idx: 1..PLAYER_EGGS, 0 = none */
     uint16_t egg_idx;    /* frame of that egg, in its file (forward) order */
 };
 
 void player_init(struct player *p, uint16_t frame_count, bool loop);
 
-/*
- * Set easter egg `egg` (1..PLAYER_EGGS): `count` frames, started by crossing frame `start`
- * in direction `dir`. Call before the first player_step. Without loop the eggs never
- * start: no round boundary can be crossed.
- */
-void player_set_egg(struct player *p, uint8_t egg, uint16_t count, uint16_t start, int8_t dir);
+/* Set easter egg `egg` (1..PLAYER_EGGS). Call before the first player_step. Without loop
+ * the eggs never start: no round boundary can be crossed. */
+void player_set_egg(struct player *p, uint8_t egg, const struct player_egg *e);
 
 /* Direction for the current key state: +1 (A only), -1 (B only) or 0. */
 int8_t player_dir_from_keys(bool key_a, bool key_b);

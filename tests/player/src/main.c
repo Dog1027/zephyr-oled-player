@@ -139,10 +139,10 @@ ZTEST(player_loop, test_single_frame_never_changes)
 }
 
 /*
- * Easter eggs, on a longer animation of NE = 12 frames:
- *   egg 1: M1 = 3 frames, reversing from frame 0  (replaces frames 9..11)
- *   egg 2: M2 = 2 frames, forward from frame X = 2 (replaces frames 3..4)
- *   egg 3: M3 = 2 frames, reversing from frame Y = 7 (replaces frames 5..6)
+ * Easter eggs, on a longer animation of NE = 12 frames (resume frames: default):
+ *   egg 1: M1 = 3 frames, reversing from frame 0
+ *   egg 2: M2 = 2 frames, forward from frame X = 2
+ *   egg 3: M3 = 2 frames, reversing from frame Y = 7
  */
 
 #define NE 12
@@ -151,12 +151,20 @@ ZTEST(player_loop, test_single_frame_never_changes)
 #define M3 2
 #define X  2
 #define Y  7
+#define AFTER PLAYER_RESUME_AFTER
+
+static void set_egg(uint8_t egg, uint16_t count, uint16_t start, int8_t dir, int32_t resume)
+{
+    struct player_egg e = {.count = count, .start = start, .dir = dir, .resume = resume};
+
+    player_set_egg(&p, egg, &e);
+}
 
 static void set_eggs(uint16_t m1, uint16_t m2, uint16_t m3)
 {
-    player_set_egg(&p, 1, m1, 0, -1);
-    player_set_egg(&p, 2, m2, X, 1);
-    player_set_egg(&p, 3, m3, Y, -1);
+    set_egg(1, m1, 0, -1, AFTER);
+    set_egg(2, m2, X, 1, AFTER);
+    set_egg(3, m3, Y, -1, AFTER);
 }
 
 static void before_egg(void *fixture)
@@ -173,10 +181,10 @@ static void go_to_frame(int8_t dir, uint16_t frame)
 {
     do {
         player_step(&p, dir);
-    } while (p.frame_idx != frame);
+    } while (p.frame_idx != frame || p.egg);
 }
 
-/* One round forward, then reverse through egg 1: ends at pos NE - M1 - 1 = 8. */
+/* One round forward, then reverse through egg 1 (started at pos 12). */
 static void play_egg1(void)
 {
     step_n(1, NE);
@@ -184,7 +192,7 @@ static void play_egg1(void)
     zassert_equal(p.egg, 0);
 }
 
-/* Then forward through egg 2: ends at pos 17 (frame 5). */
+/* Then forward through egg 2 (started at pos 14). */
 static void play_egg2(void)
 {
     play_egg1();
@@ -223,12 +231,13 @@ ZTEST(player_egg, test_egg1_reversing_from_frame_0)
 
     zassert_true(player_step(&p, -1));
     zassert_equal(p.egg, 1);
-    zassert_equal(p.egg_idx, M1 - 1, "starts at its last frame");
+    zassert_equal(p.egg_idx, M1 - 1, "a reversing egg starts at its last frame");
     player_step(&p, -1);
     zassert_equal(p.egg_idx, M1 - 2);
+    zassert_equal(p.pos, NE, "the timeline waits at the start frame");
 }
 
-ZTEST(player_egg, test_egg1_follows_timeline)
+ZTEST(player_egg, test_egg1_follows_keys)
 {
     step_n(1, NE);
     step_n(-1, 2);
@@ -238,7 +247,8 @@ ZTEST(player_egg, test_egg1_follows_timeline)
     player_step(&p, 1);
     zassert_equal(p.egg_idx, M1 - 1, "the other key steps it back");
     player_step(&p, 1);
-    zassert_equal(p.egg, 0, "hidden back at frame 0");
+    zassert_equal(p.egg, 0, "hidden back at the start");
+    zassert_equal(p.pos, NE);
     zassert_equal(p.egg_next, 0, "still in line");
 
     player_step(&p, -1);
@@ -250,7 +260,13 @@ ZTEST(player_egg, test_egg1_in_a_later_round)
     step_n(1, 3 * NE);
     player_step(&p, -1);
     zassert_equal(p.egg, 1);
-    zassert_equal(p.egg_anchor, 3 * NE);
+    zassert_equal(p.pos, 3 * NE);
+}
+
+ZTEST(player_egg, test_default_resume_after_covered_frames)
+{
+    play_egg1();
+    zassert_equal(p.pos, NE - M1 - 1, "continues M1 + 1 frames before the start");
 }
 
 ZTEST(player_egg, test_egg2_waits_for_egg1)
@@ -269,12 +285,13 @@ ZTEST(player_egg, test_egg2_forward_from_x)
 
     zassert_true(player_step(&p, 1));
     zassert_equal(p.egg, 2);
-    zassert_equal(p.egg_idx, 0, "starts at its first frame");
+    zassert_equal(p.egg_idx, 0, "a forward egg starts at its first frame");
     player_step(&p, 1);
     zassert_equal(p.egg_idx, 1);
 
     step_n(-1, 2);
-    zassert_equal(p.egg, 0, "hidden back at frame X");
+    zassert_equal(p.egg, 0, "hidden back at the start");
+    zassert_equal(p.frame_idx, X);
     player_step(&p, 1);
     zassert_equal(p.egg, 2, "starts again");
 }
@@ -303,7 +320,7 @@ ZTEST(player_egg, test_egg3_reversing_from_y)
 
     zassert_true(player_step(&p, -1));
     zassert_equal(p.egg, 3);
-    zassert_equal(p.egg_idx, M3 - 1, "starts at its last frame");
+    zassert_equal(p.egg_idx, M3 - 1);
     player_step(&p, -1);
     zassert_equal(p.egg_idx, 0);
 }
@@ -317,7 +334,7 @@ ZTEST(player_egg, test_after_egg3_needs_another_round)
     zassert_equal(p.egg_next, 0, "starts over at egg 1");
     zassert_false(p.egg_armed);
 
-    go_to_frame(-1, 0); /* pos 12 */
+    go_to_frame(-1, 0);
     player_step(&p, -1);
     zassert_equal(p.egg, 0, "not before another forward round");
 
@@ -325,6 +342,47 @@ ZTEST(player_egg, test_after_egg3_needs_another_round)
     zassert_true(p.egg_armed);
     player_step(&p, -1);
     zassert_equal(p.egg, 1, "egg 1 again");
+}
+
+ZTEST(player_egg, test_resume_forward_same_round)
+{
+    set_egg(2, M2, X, 1, 9);
+    play_egg2();
+    zassert_equal(p.pos, NE + 9, "frame 9 of the round egg 2 started in");
+}
+
+ZTEST(player_egg, test_resume_forward_next_round)
+{
+    set_egg(2, M2, X, 1, 1);
+    play_egg2();
+    zassert_equal(p.pos, 2 * NE + 1, "frame 1 is behind: the next round's");
+}
+
+ZTEST(player_egg, test_resume_reverse)
+{
+    set_egg(1, M1, 0, -1, 5);
+    play_egg1();
+    zassert_equal(p.pos, 5, "frame 5 of the round before");
+}
+
+ZTEST(player_egg, test_resume_never_before_start)
+{
+    set_egg(1, 2 * NE, 0, -1, AFTER);
+    step_n(1, NE);
+    step_n(-1, 2 * NE + 1);
+    zassert_equal(p.egg, 0);
+    zassert_equal(p.pos, 0);
+}
+
+ZTEST(player_egg, test_resume_jump_does_not_arm)
+{
+    set_egg(3, M3, Y, 1, 1); /* forward, resuming in the next round */
+    play_egg2();
+    go_to_frame(1, Y);
+    step_n(1, M3 + 1);
+    zassert_equal(p.egg, 0);
+    zassert_equal(p.pos, 2 * NE + 1, "jumped across a round boundary");
+    zassert_false(p.egg_armed, "a jump is not playing a round");
 }
 
 ZTEST(player_egg, test_missing_egg_skipped)

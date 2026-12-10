@@ -56,50 +56,30 @@ static int display_setup(void)
 #ifdef CONFIG_APP_EASTER_EGG
 BUILD_ASSERT(ANIM_EGGS == PLAYER_EGGS);
 
-/* Easter egg 1 reverses from frame 0, egg 2 plays forward from frame X, egg 3 reverses from Y. */
-static const struct player_egg egg_cfg[ANIM_EGGS] = {
-    {.start = 0, .dir = -1},
-    {.start = CONFIG_APP_EASTER_EGG2_FRAME, .dir = 1},
-    {.start = CONFIG_APP_EASTER_EGG3_FRAME, .dir = -1},
-};
+#define EGG_CFG(n)                                                                        \
+    {                                                                                     \
+        .start = CONFIG_APP_EASTER_EGG##n##_FRAME,                                        \
+        .dir = IS_ENABLED(CONFIG_APP_EASTER_EGG##n##_REVERSE) ? -1 : 1,                   \
+        .resume = CONFIG_APP_EASTER_EGG##n##_RESUME_FRAME,                                \
+    }
 
-/* First frame (mod n) of the span an egg replaces, its start frame included. */
-static uint16_t egg_span_first(const struct player_egg *e, uint16_t n)
-{
-    return e->dir > 0 ? e->start : (e->start + n - e->count % n) % n;
-}
-
-/* Whether the spans of two eggs (count + 1 frames each, start frame included) overlap. */
-static bool eggs_overlap(const struct player_egg *a, const struct player_egg *b, uint16_t n)
-{
-    uint16_t fa = egg_span_first(a, n);
-    uint16_t fb = egg_span_first(b, n);
-
-    return (fb + n - fa) % n <= a->count || (fa + n - fb) % n <= b->count;
-}
+static const struct player_egg egg_cfg[ANIM_EGGS] = {EGG_CFG(1), EGG_CFG(2), EGG_CFG(3)};
 
 static void setup_eggs(struct player *p)
 {
-    uint16_t n = p->frame_count;
-    struct player_egg eggs[ANIM_EGGS];
-
     for (int i = 0; i < ANIM_EGGS; i++) {
-        eggs[i] = egg_cfg[i];
-        eggs[i].count = anim_egg_count(i + 1);
-        if (eggs[i].count == 0) {
+        struct player_egg e = egg_cfg[i];
+
+        e.count = anim_egg_count(i + 1);
+        if (e.count == 0) {
             continue;
         }
 
-        player_set_egg(p, i + 1, eggs[i].count, eggs[i].start, eggs[i].dir);
-        LOG_INF("Easter egg %d: %u frames, %s from frame %u", i + 1, eggs[i].count,
-                eggs[i].dir > 0 ? "forward" : "reversing", eggs[i].start);
-        if (eggs[i].start >= n) {
-            LOG_WRN("Easter egg %d starts past the last frame: it never plays", i + 1);
-        }
-        for (int j = 0; j < i; j++) {
-            if (eggs[j].count && eggs_overlap(&eggs[j], &eggs[i], n)) {
-                LOG_WRN("Easter eggs %d and %d overlap", j + 1, i + 1);
-            }
+        player_set_egg(p, i + 1, &e);
+        LOG_INF("Easter egg %d: %u frames, %s from frame %u, resuming at %d", i + 1, e.count,
+                e.dir > 0 ? "forward" : "reversing", e.start, e.resume);
+        if (e.start >= p->frame_count || e.resume >= p->frame_count) {
+            LOG_WRN("Easter egg %d: start or resume frame past the last frame", i + 1);
         }
     }
 }

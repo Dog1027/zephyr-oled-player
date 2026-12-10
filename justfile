@@ -28,9 +28,8 @@ monitor:
 # Copy an animation (frames.bin or its folder) into app/assets/anim.bin
 anim src: (_import src "anim")
 
-# Easter eggs replace part of the animation, in order: egg 1 when reversing from frame 0,
-# egg 2 playing forward from CONFIG_APP_EASTER_EGG2_FRAME, egg 3 reversing from
-# CONFIG_APP_EASTER_EGG3_FRAME (see README). Make them in forward order.
+# Easter eggs 1-3 play in order, each from its CONFIG_APP_EASTER_EGGn_FRAME (see README).
+# Make them in forward order.
 # `just egg none` (egg2 none, egg3 none) removes one.
 # Copy easter egg 1 (frames.bin or its folder) into app/assets/egg.bin
 egg src: (_import src "egg")
