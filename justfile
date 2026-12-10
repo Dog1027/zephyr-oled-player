@@ -24,22 +24,11 @@ monitor:
     {{west}} espressif monitor -p {{port}}
 
 # src: a frames.bin file, or a folder containing frames.bin (and optionally meta.json, which
-# is checked). Run on the host if src is outside this repo: the dev container only sees this repo.
-# Copy an animation (frames.bin or its folder) into app/assets/anim.bin
-anim src: (_import src "anim")
-
-# Easter eggs 1-3 play in order, each from its CONFIG_APP_EASTER_EGGn_FRAME (see README).
-# Each plays in its file order. `just egg1 none` (egg2 none, egg3 none) removes one.
-# Copy easter egg 1 (frames.bin or its folder) into app/assets/egg1.bin
-egg1 src: (_import src "egg1")
-
-# Copy easter egg 2 (frames.bin or its folder) into app/assets/egg2.bin
-egg2 src: (_import src "egg2")
-
-# Copy easter egg 3 (frames.bin or its folder) into app/assets/egg3.bin
-egg3 src: (_import src "egg3")
-
-_import $src $kind:
+# is checked). target: anim (the main animation, default), egg1, egg2 or egg3 (easter eggs,
+# see README); `just anim none egg2` removes an easter egg. Run on the host if src is outside
+# this repo: the dev container only sees this repo.
+# Copy a clip (frames.bin or its folder) into app/assets/<target>.bin
+anim $src $kind="anim":
     #!/usr/bin/env python3
     import filecmp, json, os, shutil, sys
     from pathlib import Path
@@ -51,7 +40,10 @@ _import $src $kind:
         sys.exit(f"錯誤：{msg}")
 
     kind = os.environ["kind"]
-    name = {"anim": "動畫", "egg1": "彩蛋1", "egg2": "彩蛋2", "egg3": "彩蛋3"}[kind]
+    names = {"anim": "動畫", "egg1": "彩蛋1", "egg2": "彩蛋2", "egg3": "彩蛋3"}
+    if kind not in names:
+        fail(f"目標 {kind} 不存在，可用：{'、'.join(names)}")
+    name = names[kind]
     dest = Path("{{app_dir}}") / "assets" / f"{kind}.bin"
 
     if kind != "anim" and os.environ["src"] == "none":

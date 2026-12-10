@@ -99,14 +99,14 @@ Each frame is 1024 bytes in SH1106 page layout:
 The animation is not part of the firmware. It lives in its own 3328 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 3327 frames ≈ 110 s, animation and easter eggs together). Changing it needs no rebuild and takes a few seconds:
 
 ```sh
-just anim ../letter/out/teapot   # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
-just egg1 ../letter/out/cup      # optional, on the host: easter egg 1 → app/assets/egg1.bin
-just egg2 ../letter/out/cup2     # optional, on the host: easter egg 2 → app/assets/egg2.bin
-just egg3 ../letter/out/cup3     # optional, on the host: easter egg 3 → app/assets/egg3.bin
+just anim ../letter/out/teapot        # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
+just anim ../letter/out/cup egg1      # optional, on the host: easter egg 1 → app/assets/egg1.bin
+just anim ../letter/out/cup2 egg2     # optional: easter egg 2 → app/assets/egg2.bin
+just anim ../letter/out/cup3 egg3     # optional: easter egg 3 → app/assets/egg3.bin
 just flash-anim                  # in the container: write them all to the board over USB
 ```
 
-* `just anim` and `just egg1` / `egg2` / `egg3` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg1 none` (or `egg2 none`, `egg3 none`) removes an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
+* `just anim <src> [anim|egg1|egg2|egg3]` checks the size and, if present, `meta.json` (128x64, 30 FPS). `just anim none egg2` removes an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
 * `just flash-anim` writes the animation followed by easter eggs 1 to 3, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 3327 frames. It reads the partition address from the last build, so run `just build` once first.
 * At boot the firmware checks the header and CRC (about 0.25 s). If nothing valid is in flash, it shows a built-in test pattern.
 * `just flash` only writes the firmware, so the animation survives firmware updates. On a new board, run both `just flash` and `just flash-anim`.
