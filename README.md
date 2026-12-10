@@ -94,7 +94,7 @@ Each frame is 1024 bytes in SH1106 page layout:
 * 8 pages, each 128 columns × 8 pixels.
 * In each byte, bit 0 is the top pixel; `1` = lit.
 
-`app/assets/anim.bin` holds the frames back to back, with no header, so frames = file size / 1024.
+`app/assets/anim.bin` holds the frames back to back, with no header, so frames = file size / 1024. The clips in `app/assets/` are not in git: put them there with `just anim`.
 
 The animation is not part of the firmware. It lives in its own 3328 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 3327 frames ≈ 110 s, animation and easter eggs together). Changing it needs no rebuild and takes a few seconds:
 
@@ -162,7 +162,7 @@ app/
 ├── src/anim_frames.c                 # reads frames and the easter eggs from flash, or the test pattern
 ├── src/touch_rc.c                    # RC measurement, calibration, scan thread
 ├── src/touch_filter.c                # baseline, thresholds, hysteresis, debounce
-└── assets/anim.bin
+└── assets/                          # anim.bin, egg1-3.bin (not in git)
 tests/                                # player and touch_filter unit tests
 ```
 

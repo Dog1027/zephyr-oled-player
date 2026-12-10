@@ -6,10 +6,6 @@ twister-out*/
 # Firmware artifacts outside build/
 *.elf
 *.bin
-!app/assets/anim.bin
-!app/assets/egg1.bin
-!app/assets/egg2.bin
-!app/assets/egg3.bin
 *.hex
 *.map
 
