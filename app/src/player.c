@@ -66,7 +66,7 @@ static void egg_update(struct player *p, uint32_t prev_pos)
 
     if (p->egg_state == PLAYER_EGG_1) {
         p->egg = 1;
-        p->egg_idx = p->egg_anchor - p->pos - 1;
+        p->egg_idx = p->egg_count[0] - (p->egg_anchor - p->pos);
     } else if (p->egg_state == PLAYER_EGG_2) {
         p->egg = 2;
         p->egg_idx = p->pos - p->egg_anchor - 1;

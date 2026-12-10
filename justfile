@@ -43,7 +43,6 @@ _import $src $kind:
 
     FRAME_SIZE = 1024
     FPS = 30                  # the player runs at a fixed 30 FPS
-    MAX_FRAMES = (0x300000 - 32) // FRAME_SIZE   # anim_partition (3072 KB) incl. a 32-byte header
 
     def fail(msg):
         sys.exit(f"錯誤：{msg}")
@@ -82,9 +81,6 @@ _import $src $kind:
             fail(f"meta.json fps={meta['fps']}，播放器固定 {FPS} FPS")
         if meta.get("frames", frames) != frames:
             fail(f"meta.json frames={meta['frames']}，但檔案是 {frames} 幀")
-
-    if frames > MAX_FRAMES:
-        fail(f"{frames} 幀放不進 3072 KB 的動畫分區（動畫加彩蛋上限 {MAX_FRAMES} 幀）")
 
     if dest.is_file() and filecmp.cmp(src, dest, shallow=False):
         print(f"{dest} 已經是這個{name}（{frames} 幀）")
@@ -138,7 +134,7 @@ flash-anim: check-env
     image = HDR.pack(b"OANI", 1, HDR.size, frames, 128, 64, 30, zlib.crc32(data), eggs,
                      eggs2) + data
     if len(image) > part_size:
-        fail(f"動畫加彩蛋 {len(image) // 1024} KB 超過分區 {part_size // 1024} KB")
+        fail(f"動畫加彩蛋共 {frames + eggs + eggs2} 幀，超過分區上限 {(part_size - HDR.size) // FRAME_SIZE} 幀")
 
     out = Path("{{build_dir}}") / "anim_partition.bin"
     out.write_bytes(image)

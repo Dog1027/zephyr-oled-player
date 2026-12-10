@@ -26,7 +26,9 @@ config APP_EASTER_EGG
 	  reversing one frame from frame 0 (after the first round) plays
 	  egg 1 along the timeline; once it has been reversed through,
 	  playing forward one frame from APP_EASTER_EGG2_FRAME plays egg 2.
-	  When egg 2 has been played through, it starts over. Does nothing
+	  When egg 2 has been played through, it starts over. Both clips
+	  are in forward order, aligned with the frames they replace (egg 1
+	  the last frames of a round, so it plays backwards). Does nothing
 	  if no egg is in flash.
 
 config APP_EASTER_EGG2_FRAME

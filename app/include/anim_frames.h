@@ -16,6 +16,9 @@
 #define FRAME_HEIGHT 64
 #define FRAME_SIZE   (FRAME_WIDTH * FRAME_HEIGHT / 8)
 
+/* Fixed playback rate. */
+#define ANIM_FPS 30
+
 /*
  * Partition image header, little-endian. Must match the flash-anim recipe in the justfile.
  *   0 magic "OANI"   4 version   6 header size   8 frames   10 width   12 height

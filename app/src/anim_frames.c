@@ -10,8 +10,6 @@
 
 LOG_MODULE_REGISTER(anim, LOG_LEVEL_INF);
 
-#define ANIM_FPS 30
-
 /* Test pattern length when no animation is in flash: 30 s at 30 FPS. */
 #define TEST_FRAME_COUNT 900
 

@@ -17,11 +17,11 @@ In every mode, playback never reverses past frame 0 at power-on. With `CONFIG_AP
 
 Two clips that are shown instead of the animation, in sequence:
 
-1. **Egg 1**: reversing one frame from frame 0 (so not in the first round) starts it. It follows the timeline: each frame reversed advances it, releasing B freezes it, playing forward steps it back (back at frame 0 it hides, and can be started again).
-2. Once egg 1 has been reversed through, egg 2 is unlocked. **Egg 2**: playing forward one frame from frame `CONFIG_APP_EASTER_EGG2_FRAME` starts it. It follows the timeline the other way: playing forward advances it, reversing steps it back.
+1. **Egg 1**: reversing one frame from frame 0 (so not in the first round) starts it. It replaces the last frames of the previous round, so it plays backwards from its last frame. Back at frame 0 it hides, and can be started again.
+2. Once egg 1 has been reversed through, egg 2 is unlocked. **Egg 2**: playing forward one frame from frame `CONFIG_APP_EASTER_EGG2_FRAME` starts it. It replaces the frames after that one, played forwards. Back at that frame it hides, and can be started again.
 3. Once egg 2 has been played through, the sequence starts over from egg 1.
 
-A missing clip is skipped. They need `CONFIG_APP_LOOP=y` and `egg.bin` / `egg2.bin` (see [Animation](#animation)). Turn them off with `CONFIG_APP_EASTER_EGG=n`.
+Both follow the timeline: releasing the keys freezes them, the other key steps them back. Make both clips in normal (forward) order, aligned with the animation frames they replace. A missing clip is skipped. They need `CONFIG_APP_LOOP=y` and `egg.bin` / `egg2.bin` (see [Animation](#animation)). Turn them off with `CONFIG_APP_EASTER_EGG=n`.
 
 The bundled animation is `teapot` (900 frames, 30 s).
 

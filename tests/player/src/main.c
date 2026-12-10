@@ -194,28 +194,28 @@ ZTEST(player_egg, test_egg1_starts_reversing_from_frame_0)
 
     zassert_true(player_step(&p, -1));
     zassert_equal(p.egg, 1);
-    zassert_equal(p.egg_idx, 0);
+    zassert_equal(p.egg_idx, M1 - 1, "egg 1 starts at its last frame");
 }
 
 ZTEST(player_egg, test_egg1_follows_timeline)
 {
     step_n(1, N);
     step_n(-1, 2);
-    zassert_equal(p.egg_idx, 1);
+    zassert_equal(p.egg_idx, M1 - 2);
 
     zassert_false(player_step(&p, 0), "released keys freeze egg 1 on screen");
     zassert_equal(p.egg, 1);
-    zassert_equal(p.egg_idx, 1);
+    zassert_equal(p.egg_idx, M1 - 2);
 
     player_step(&p, 1);
-    zassert_equal(p.egg_idx, 0, "playing forward steps egg 1 back");
+    zassert_equal(p.egg_idx, M1 - 1, "playing forward steps egg 1 back");
     player_step(&p, 1);
     zassert_equal(p.egg, 0, "hidden back at frame 0");
     zassert_equal(p.egg_state, PLAYER_EGG_IDLE);
 
     player_step(&p, -1);
     zassert_equal(p.egg, 1, "reversing again starts it again");
-    zassert_equal(p.egg_idx, 0);
+    zassert_equal(p.egg_idx, M1 - 1);
 }
 
 ZTEST(player_egg, test_egg1_starts_in_a_later_round)
@@ -231,7 +231,7 @@ ZTEST(player_egg, test_egg1_ends_and_unlocks_egg2)
     step_n(1, 2 * N);
     step_n(-1, M1);
     zassert_equal(p.egg, 1);
-    zassert_equal(p.egg_idx, M1 - 1);
+    zassert_equal(p.egg_idx, 0, "reversed down to its first frame");
 
     player_step(&p, -1);
     zassert_equal(p.egg, 0, "reversed past its last frame");

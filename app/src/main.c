@@ -10,8 +10,6 @@
 
 LOG_MODULE_REGISTER(app, LOG_LEVEL_INF);
 
-#define FPS 30
-
 static const struct device *const display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 
 /* The SPI DMA can only read internal RAM, so frames are copied here from flash first. */
@@ -97,7 +95,8 @@ int main(void)
 
     anim_init();
     player_init(&player, anim_frame_count(), IS_ENABLED(CONFIG_APP_LOOP));
-    LOG_INF("%u frames at %d FPS%s", player.frame_count, FPS, player.loop ? ", looping" : "");
+    LOG_INF("%u frames at %d FPS%s", player.frame_count, ANIM_FPS,
+            player.loop ? ", looping" : "");
 #ifdef CONFIG_APP_EASTER_EGG
     uint16_t egg1 = anim_egg_count(1);
     uint16_t egg2 = anim_egg_count(2);
@@ -119,15 +118,15 @@ int main(void)
     }
     display_blanking_off(display);
 
-    /* Frame n is due at start + n / FPS s; absolute deadlines keep the long-term rate exact. */
+    /* Frame n is due at start + n / ANIM_FPS s; absolute deadlines keep the long-term rate exact. */
     int64_t start = k_uptime_ticks();
     uint32_t n = 0;
 
     while (true) {
         n++;
-        int64_t deadline = start + (int64_t)n * CONFIG_SYS_CLOCK_TICKS_PER_SEC / FPS;
+        int64_t deadline = start + (int64_t)n * CONFIG_SYS_CLOCK_TICKS_PER_SEC / ANIM_FPS;
 
-        if (k_uptime_ticks() > deadline + CONFIG_SYS_CLOCK_TICKS_PER_SEC / FPS) {
+        if (k_uptime_ticks() > deadline + CONFIG_SYS_CLOCK_TICKS_PER_SEC / ANIM_FPS) {
             /* Fell more than a frame behind: resync instead of bursting to catch up. */
             start = k_uptime_ticks();
             n = 0;

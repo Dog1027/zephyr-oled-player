@@ -13,12 +13,14 @@
  * Easter eggs: two clips shown instead of the animation, in sequence.
  *  - Idle: reversing one frame from frame 0 of a round starts egg 1 (the first round
  *    can't be reversed past frame 0, so a full round must be played first).
- *  - Egg 1 follows the timeline: each frame reversed advances it by one frame, playing
- *    forward steps it back. Back at the round boundary it hides and the player is idle
- *    again. Reversed through all its frames, it ends and egg 2 is unlocked.
- *  - Egg 2 unlocked: playing forward one frame from frame egg2_frame starts egg 2. It
- *    follows the timeline the other way: forward advances it, reversing steps it back
- *    (back at egg2_frame it hides and stays unlocked). Played through, the player is idle.
+ *  - Egg 1 stands in for the last egg_count[0] frames before that round boundary, in
+ *    forward order, so reversing plays it backwards from its last frame. Back at the
+ *    boundary it hides and the player is idle again. Reversed through its first frame,
+ *    it ends and egg 2 is unlocked.
+ *  - Egg 2 unlocked: playing forward one frame from frame egg2_frame starts egg 2, which
+ *    stands in for the frames after egg2_frame, played forward. Back at egg2_frame it
+ *    hides and stays unlocked. Played through, the player is idle.
+ * Both follow the timeline: releasing the keys freezes them, the other key steps them back.
  * A missing egg (0 frames) is passed straight through.
  */
 #ifndef PLAYER_H_
@@ -46,7 +48,7 @@ struct player {
     enum player_egg_state egg_state;
     uint32_t egg_anchor;   /* pos the running egg started from */
     uint8_t egg;           /* egg to show instead of frame_idx: 1 or 2, 0 = none */
-    uint16_t egg_idx;      /* frame of that egg */
+    uint16_t egg_idx;      /* frame of that egg, in its file (forward) order */
 };
 
 void player_init(struct player *p, uint16_t frame_count, bool loop);
