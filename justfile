@@ -29,10 +29,9 @@ monitor:
 anim src: (_import src "anim")
 
 # Easter eggs 1-3 play in order, each from its CONFIG_APP_EASTER_EGGn_FRAME (see README).
-# Make them in forward order.
-# `just egg none` (egg2 none, egg3 none) removes one.
-# Copy easter egg 1 (frames.bin or its folder) into app/assets/egg.bin
-egg src: (_import src "egg")
+# Each plays in its file order. `just egg1 none` (egg2 none, egg3 none) removes one.
+# Copy easter egg 1 (frames.bin or its folder) into app/assets/egg1.bin
+egg1 src: (_import src "egg1")
 
 # Copy easter egg 2 (frames.bin or its folder) into app/assets/egg2.bin
 egg2 src: (_import src "egg2")
@@ -52,7 +51,7 @@ _import $src $kind:
         sys.exit(f"錯誤：{msg}")
 
     kind = os.environ["kind"]
-    name = {"anim": "動畫", "egg": "彩蛋1", "egg2": "彩蛋2", "egg3": "彩蛋3"}[kind]
+    name = {"anim": "動畫", "egg1": "彩蛋1", "egg2": "彩蛋2", "egg3": "彩蛋3"}[kind]
     dest = Path("{{app_dir}}") / "assets" / f"{kind}.bin"
 
     if kind != "anim" and os.environ["src"] == "none":
@@ -96,7 +95,7 @@ _import $src $kind:
     print("下一步：在容器內執行 just flash-anim")
 
 # Needs a build (for the partition address); the firmware itself is not rebuilt or reflashed.
-# Write app/assets/anim.bin (and egg.bin, if any) to the board's anim flash partition
+# Write app/assets/anim.bin (and egg1-3.bin, if any) to the board's anim flash partition
 flash-anim: check-env
     #!/usr/bin/env python3
     import re, struct, subprocess, sys, zlib
@@ -122,7 +121,7 @@ flash-anim: check-env
         fail(f"找不到 {assets / 'anim.bin'}，先用 just anim <位置> 放入動畫")
     anim = load(assets / "anim.bin")
     eggs = [load(f) if f.is_file() else b"" for f in
-            (assets / "egg.bin", assets / "egg2.bin", assets / "egg3.bin")]
+            (assets / "egg1.bin", assets / "egg2.bin", assets / "egg3.bin")]
     frames = len(anim) // FRAME_SIZE
     egg_frames = [len(d) // FRAME_SIZE for d in eggs]
 

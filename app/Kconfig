@@ -21,14 +21,14 @@ config APP_EASTER_EGG
 	depends on APP_LOOP
 	default y
 	help
-	  Up to three clips (app/assets/egg.bin, egg2.bin, egg3.bin, written
+	  Up to three clips (app/assets/egg1.bin, egg2.bin, egg3.bin, written
 	  by `just flash-anim`), played in order: each starts when playback
 	  moves from its start frame in its direction, once the previous
 	  one has been played through and a full round has been played
 	  forward. While a clip plays, the animation waits at its start
 	  frame; afterwards it continues at the resume frame. After egg 3
 	  the chain starts over once another round has been played forward.
-	  Clips are stored in forward order. Does nothing if no egg is in
+	  Clips play in their file order. Does nothing if no egg is in
 	  flash.
 
 config APP_EASTER_EGG1_FRAME
@@ -45,8 +45,9 @@ config APP_EASTER_EGG1_REVERSE
 	depends on APP_EASTER_EGG
 	default y
 	help
-	  y: reversing from the start frame starts it, and its clip is shown
-	  backwards. n: playing forward from the start frame starts it.
+	  y: reversing from the start frame starts it. n: playing forward
+	  from the start frame starts it. Either way the clip plays in its
+	  file order.
 
 config APP_EASTER_EGG1_RESUME_FRAME
 	int "Easter egg 1: resume frame (-1 = right after the frames it covers)"
@@ -73,8 +74,9 @@ config APP_EASTER_EGG2_REVERSE
 	depends on APP_EASTER_EGG
 	default n
 	help
-	  y: reversing from the start frame starts it, and its clip is shown
-	  backwards. n: playing forward from the start frame starts it.
+	  y: reversing from the start frame starts it. n: playing forward
+	  from the start frame starts it. Either way the clip plays in its
+	  file order.
 
 config APP_EASTER_EGG2_RESUME_FRAME
 	int "Easter egg 2: resume frame (-1 = right after the frames it covers)"
@@ -101,8 +103,9 @@ config APP_EASTER_EGG3_REVERSE
 	depends on APP_EASTER_EGG
 	default n
 	help
-	  y: reversing from the start frame starts it, and its clip is shown
-	  backwards. n: playing forward from the start frame starts it.
+	  y: reversing from the start frame starts it. n: playing forward
+	  from the start frame starts it. Either way the clip plays in its
+	  file order.
 
 config APP_EASTER_EGG3_RESUME_FRAME
 	int "Easter egg 3: resume frame (-1 = right after the frames it covers)"

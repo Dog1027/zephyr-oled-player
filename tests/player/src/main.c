@@ -231,9 +231,9 @@ ZTEST(player_egg, test_egg1_reversing_from_frame_0)
 
     zassert_true(player_step(&p, -1));
     zassert_equal(p.egg, 1);
-    zassert_equal(p.egg_idx, M1 - 1, "a reversing egg starts at its last frame");
+    zassert_equal(p.egg_idx, 0, "clips play in file order, also when reversing");
     player_step(&p, -1);
-    zassert_equal(p.egg_idx, M1 - 2);
+    zassert_equal(p.egg_idx, 1);
     zassert_equal(p.pos, NE, "the timeline waits at the start frame");
 }
 
@@ -245,7 +245,7 @@ ZTEST(player_egg, test_egg1_follows_keys)
     zassert_equal(p.egg, 1);
 
     player_step(&p, 1);
-    zassert_equal(p.egg_idx, M1 - 1, "the other key steps it back");
+    zassert_equal(p.egg_idx, 0, "the other key steps it back");
     player_step(&p, 1);
     zassert_equal(p.egg, 0, "hidden back at the start");
     zassert_equal(p.pos, NE);
@@ -320,9 +320,9 @@ ZTEST(player_egg, test_egg3_reversing_from_y)
 
     zassert_true(player_step(&p, -1));
     zassert_equal(p.egg, 3);
-    zassert_equal(p.egg_idx, M3 - 1);
-    player_step(&p, -1);
     zassert_equal(p.egg_idx, 0);
+    player_step(&p, -1);
+    zassert_equal(p.egg_idx, 1);
 }
 
 ZTEST(player_egg, test_after_egg3_needs_another_round)

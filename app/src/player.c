@@ -117,10 +117,8 @@ bool player_step(struct player *p, int8_t dir)
 
     p->frame_idx = p->pos % p->frame_count;
     if (p->egg_played) {
-        const struct player_egg *e = &p->eggs[p->egg_next];
-
         p->egg = p->egg_next + 1;
-        p->egg_idx = e->dir > 0 ? p->egg_played - 1 : e->count - p->egg_played;
+        p->egg_idx = p->egg_played - 1;
     } else {
         p->egg = 0;
         p->egg_idx = 0;

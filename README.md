@@ -18,11 +18,11 @@ In every mode, playback never reverses past frame 0 at power-on. With `CONFIG_AP
 Up to three clips, played in order (egg 1, then 2, then 3). They all work the same way:
 
 * **Start**: the egg in line starts when playback moves one frame from its start frame in its direction (`CONFIG_APP_EASTER_EGGn_FRAME`, `_REVERSE`). Nothing starts before the first round has been played forward, and each egg waits until the previous one has been played through.
-* **While it plays** the animation waits at the start frame. The key in the egg's direction advances it, releasing the keys freezes it, and the other key steps it back; back at the start it hides and can start again. A reversing egg shows its clip backwards.
+* **While it plays** the animation waits at the start frame. The key in the egg's direction advances it, releasing the keys freezes it, and the other key steps it back; back at the start it hides and can start again.
 * **Played through**, the animation continues at the egg's resume frame (`CONFIG_APP_EASTER_EGGn_RESUME_FRAME`), the nearest one in the egg's direction. With `-1` it continues as if the clip had replaced the frames it covers.
 * After egg 3, the sequence starts over from egg 1 once another round has been played forward. A missing egg is skipped.
 
-By default egg 1 reverses from frame 0, and eggs 2 and 3 play forward. Make every clip in normal (forward) order. They need `CONFIG_APP_LOOP=y` (see [Animation](#animation)); turn them off with `CONFIG_APP_EASTER_EGG=n`.
+By default egg 1 reverses from frame 0, and eggs 2 and 3 play forward. Every clip plays in its file order, whichever way it was started. They need `CONFIG_APP_LOOP=y` (see [Animation](#animation)); turn them off with `CONFIG_APP_EASTER_EGG=n`.
 
 The bundled animation is `teapot` (900 frames, 30 s).
 
@@ -96,18 +96,18 @@ Each frame is 1024 bytes in SH1106 page layout:
 
 `app/assets/anim.bin` holds the frames back to back, with no header, so frames = file size / 1024.
 
-The animation is not part of the firmware. It lives in its own 3072 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 3071 frames ≈ 102 s, animation and easter eggs together). Changing it needs no rebuild and takes a few seconds:
+The animation is not part of the firmware. It lives in its own 3328 KB flash partition (`anim_partition`, made from the unused MCUboot slot1 plus part of slot0, max 3327 frames ≈ 110 s, animation and easter eggs together). Changing it needs no rebuild and takes a few seconds:
 
 ```sh
 just anim ../letter/out/teapot   # on the host: copy frames.bin (or a folder with it) into app/assets/anim.bin
-just egg ../letter/out/cup       # optional, on the host: easter egg 1 → app/assets/egg.bin
+just egg1 ../letter/out/cup      # optional, on the host: easter egg 1 → app/assets/egg1.bin
 just egg2 ../letter/out/cup2     # optional, on the host: easter egg 2 → app/assets/egg2.bin
 just egg3 ../letter/out/cup3     # optional, on the host: easter egg 3 → app/assets/egg3.bin
 just flash-anim                  # in the container: write them all to the board over USB
 ```
 
-* `just anim` and `just egg` / `egg2` / `egg3` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg none` (or `egg2 none`, `egg3 none`) removes an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
-* `just flash-anim` writes the animation followed by easter eggs 1 to 3, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 3071 frames. It reads the partition address from the last build, so run `just build` once first.
+* `just anim` and `just egg1` / `egg2` / `egg3` check the size and, if present, `meta.json` (128x64, 30 FPS). `just egg1 none` (or `egg2 none`, `egg3 none`) removes an easter egg. Run it on the host when the source is outside the repo, because the container can't see other paths.
+* `just flash-anim` writes the animation followed by easter eggs 1 to 3, behind a 32-byte header (frame counts and CRC32), with esptool. Together they must fit in 3327 frames. It reads the partition address from the last build, so run `just build` once first.
 * At boot the firmware checks the header and CRC (about 0.25 s). If nothing valid is in flash, it shows a built-in test pattern.
 * `just flash` only writes the firmware, so the animation survives firmware updates. On a new board, run both `just flash` and `just flash-anim`.
 

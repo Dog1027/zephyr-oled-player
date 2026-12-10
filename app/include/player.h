@@ -17,8 +17,7 @@
  *    (last frame -> frame 0) arms it, so nothing starts in the first round.
  *  - While it plays the animation timeline stays at the start frame. Keys in the egg's
  *    direction advance the egg; the other key steps it back, and back at the start it
- *    hides (and can start again). A reversing egg shows its clip backwards: clips are
- *    always stored in forward order.
+ *    hides (and can start again). Clips play in their file order, in either direction.
  *  - Played through, the timeline jumps to the egg's resume frame, the nearest one in the
  *    egg's direction (never before the power-on frame 0), and the next egg is in line.
  *    After the last one the chain starts over, once armed again by another forward round.
@@ -54,7 +53,7 @@ struct player {
     bool egg_armed;      /* a forward round boundary was crossed since the chain started */
     uint16_t egg_played; /* frames of the egg in line played, 0 = not running */
     uint8_t egg;         /* egg to show instead of frame_idx: 1..PLAYER_EGGS, 0 = none */
-    uint16_t egg_idx;    /* frame of that egg, in its file (forward) order */
+    uint16_t egg_idx;    /* frame of that egg */
 };
 
 void player_init(struct player *p, uint16_t frame_count, bool loop);
