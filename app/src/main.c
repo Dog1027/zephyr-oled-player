@@ -15,6 +15,50 @@ static const struct device *const display = DEVICE_DT_GET(DT_CHOSEN(zephyr_displ
 /* The SPI DMA can only read internal RAM, so frames are copied here from flash first. */
 static uint8_t frame_buf[FRAME_SIZE];
 
+#ifdef CONFIG_APP_START_HINT
+/* 11x9 right arrow, bit 10 = leftmost column */
+static const uint16_t hint_arrow[] = {
+    0x010, 0x018, 0x01c, 0x7fe, 0x7ff, 0x7fe, 0x01c, 0x018, 0x010,
+};
+#define HINT_W 11
+#define HINT_H ((int)ARRAY_SIZE(hint_arrow))
+#define HINT_X (FRAME_WIDTH - HINT_W - 2)
+#define HINT_Y 2
+
+static void set_pixel(int x, int y, bool on)
+{
+    uint8_t *b = &frame_buf[(y / 8) * FRAME_WIDTH + x];
+    uint8_t bit = BIT(y % 8);
+
+    *b = on ? (*b | bit) : (*b & ~bit);
+}
+
+static bool hint_at(int col, int row)
+{
+    return col >= 0 && col < HINT_W && row >= 0 && row < HINT_H &&
+           (hint_arrow[row] & BIT(HINT_W - 1 - col));
+}
+
+/* The arrow with a one-pixel dark outline, so it shows on any background. */
+static void draw_start_hint(void)
+{
+    for (int row = -1; row <= HINT_H; row++) {
+        for (int col = -1; col <= HINT_W; col++) {
+            bool near = false;
+
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    near |= hint_at(col + dx, row + dy);
+                }
+            }
+            if (near) {
+                set_pixel(HINT_X + col, HINT_Y + row, hint_at(col, row));
+            }
+        }
+    }
+}
+#endif
+
 static int show_frame(const struct player *p)
 {
     static const struct display_buffer_descriptor desc = {
@@ -28,6 +72,11 @@ static int show_frame(const struct player *p)
         anim_egg_get(p->egg, p->egg_idx, frame_buf);
     } else {
         anim_frame_get(p->frame_idx, frame_buf);
+#ifdef CONFIG_APP_START_HINT
+        if (p->pos == 0) {
+            draw_start_hint();
+        }
+#endif
     }
 
     return display_write(display, 0, 0, &desc, frame_buf);

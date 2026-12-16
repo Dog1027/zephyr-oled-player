@@ -124,6 +124,14 @@ config APP_TEST_PATTERN
 	  The generated pattern (border, top-left square, sweeping line,
 	  progress bar) is for checking orientation and offsets.
 
+config APP_START_HINT
+	bool "Arrow hint on the start frame"
+	default y
+	depends on !APP_AUTOPLAY
+	help
+	  Draw a right-pointing arrow in the top-right corner while playback
+	  is at the power-on frame 0, to show that the forward key starts it.
+
 menu "RC touch keys"
 
 config APP_TOUCH_SAMPLES
