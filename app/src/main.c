@@ -16,15 +16,16 @@ static const struct device *const display = DEVICE_DT_GET(DT_CHOSEN(zephyr_displ
 static uint8_t frame_buf[FRAME_SIZE];
 
 #ifdef CONFIG_APP_START_HINT
-/* A ">" chevron, 10x9, bit 9 = leftmost column; the second one is the same, 4 columns right. */
+/* A ">" chevron, 6x9, bit 13 = leftmost column; each next one is 4 columns right. */
 static const uint16_t hint_chevron[] = {
-    0x300, 0x180, 0x0c0, 0x060, 0x030, 0x060, 0x0c0, 0x180, 0x300,
+    0x3000, 0x1800, 0x0c00, 0x0600, 0x0300, 0x0600, 0x0c00, 0x1800, 0x3000,
 };
-#define HINT_W 10
+#define HINT_CHEVRONS 3
+#define HINT_W 14
 #define HINT_H ((int)ARRAY_SIZE(hint_chevron))
 #define HINT_X (FRAME_WIDTH - HINT_W - 2)
 #define HINT_Y 2
-#define HINT_PHASES 3 /* ">", ">>", nothing */
+#define HINT_PHASES (HINT_CHEVRONS + 1) /* ">", ">>", ">>>", nothing */
 
 static int hint_shown = -1; /* phase on screen, -1 = none */
 
@@ -47,9 +48,12 @@ static bool hint_at(int phase, int col, int row)
         return false;
     }
 
-    uint16_t bits = phase == 0 ? hint_chevron[row]
-                  : phase == 1 ? hint_chevron[row] | hint_chevron[row] >> 4
-                               : 0;
+    /* Phase n shows the first n + 1 chevrons; the last phase none. */
+    uint16_t bits = 0;
+
+    for (int i = 0; phase < HINT_CHEVRONS && i <= phase; i++) {
+        bits |= hint_chevron[row] >> (4 * i);
+    }
 
     return bits & BIT(HINT_W - 1 - col);
 }

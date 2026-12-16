@@ -129,7 +129,7 @@ config APP_START_HINT
 	default y
 	depends on !APP_AUTOPLAY
 	help
-	  While playback is at the power-on frame 0, animate ">" then ">>"
+	  While playback is at the power-on frame 0, animate ">", ">>", ">>>"
 	  in the top-right corner, to show that the forward key starts it.
 
 config APP_START_HINT_STEP_MS
@@ -138,7 +138,7 @@ config APP_START_HINT_STEP_MS
 	range 30 5000
 	depends on APP_START_HINT
 	help
-	  How long each step of the hint (">", ">>", nothing) is shown.
+	  How long each step of the hint (">", ">>", ">>>", nothing) is shown.
 
 menu "RC touch keys"
 
