@@ -16,14 +16,22 @@ static const struct device *const display = DEVICE_DT_GET(DT_CHOSEN(zephyr_displ
 static uint8_t frame_buf[FRAME_SIZE];
 
 #ifdef CONFIG_APP_START_HINT
-/* 11x9 right arrow, bit 10 = leftmost column */
-static const uint16_t hint_arrow[] = {
-    0x010, 0x018, 0x01c, 0x7fe, 0x7ff, 0x7fe, 0x01c, 0x018, 0x010,
+/* A ">" chevron, 10x9, bit 9 = leftmost column; the second one is the same, 4 columns right. */
+static const uint16_t hint_chevron[] = {
+    0x300, 0x180, 0x0c0, 0x060, 0x030, 0x060, 0x0c0, 0x180, 0x300,
 };
-#define HINT_W 11
-#define HINT_H ((int)ARRAY_SIZE(hint_arrow))
+#define HINT_W 10
+#define HINT_H ((int)ARRAY_SIZE(hint_chevron))
 #define HINT_X (FRAME_WIDTH - HINT_W - 2)
 #define HINT_Y 2
+#define HINT_PHASES 3 /* ">", ">>", nothing */
+
+static int hint_shown = -1; /* phase on screen, -1 = none */
+
+static int hint_phase(void)
+{
+    return (k_uptime_get() / CONFIG_APP_START_HINT_STEP_MS) % HINT_PHASES;
+}
 
 static void set_pixel(int x, int y, bool on)
 {
@@ -33,14 +41,21 @@ static void set_pixel(int x, int y, bool on)
     *b = on ? (*b | bit) : (*b & ~bit);
 }
 
-static bool hint_at(int col, int row)
+static bool hint_at(int phase, int col, int row)
 {
-    return col >= 0 && col < HINT_W && row >= 0 && row < HINT_H &&
-           (hint_arrow[row] & BIT(HINT_W - 1 - col));
+    if (col < 0 || col >= HINT_W || row < 0 || row >= HINT_H) {
+        return false;
+    }
+
+    uint16_t bits = phase == 0 ? hint_chevron[row]
+                  : phase == 1 ? hint_chevron[row] | hint_chevron[row] >> 4
+                               : 0;
+
+    return bits & BIT(HINT_W - 1 - col);
 }
 
-/* The arrow with a one-pixel dark outline, so it shows on any background. */
-static void draw_start_hint(void)
+/* The chevrons of this phase with a one-pixel dark outline, so they show on any background. */
+static void draw_start_hint(int phase)
 {
     for (int row = -1; row <= HINT_H; row++) {
         for (int col = -1; col <= HINT_W; col++) {
@@ -48,11 +63,11 @@ static void draw_start_hint(void)
 
             for (int dy = -1; dy <= 1; dy++) {
                 for (int dx = -1; dx <= 1; dx++) {
-                    near |= hint_at(col + dx, row + dy);
+                    near |= hint_at(phase, col + dx, row + dy);
                 }
             }
             if (near) {
-                set_pixel(HINT_X + col, HINT_Y + row, hint_at(col, row));
+                set_pixel(HINT_X + col, HINT_Y + row, hint_at(phase, col, row));
             }
         }
     }
@@ -73,8 +88,9 @@ static int show_frame(const struct player *p)
     } else {
         anim_frame_get(p->frame_idx, frame_buf);
 #ifdef CONFIG_APP_START_HINT
-        if (p->pos == 0) {
-            draw_start_hint();
+        hint_shown = p->pos == 0 ? hint_phase() : -1;
+        if (hint_shown >= 0) {
+            draw_start_hint(hint_shown);
         }
 #endif
     }
@@ -208,7 +224,13 @@ int main(void)
         }
         k_sleep(K_TIMEOUT_ABS_TICKS(deadline));
 
-        if (!player_step(&player, next_dir(&player, player.dir))) {
+        bool changed = player_step(&player, next_dir(&player, player.dir));
+
+#ifdef CONFIG_APP_START_HINT
+        /* Animate the hint while waiting at the start frame. */
+        changed |= player.pos == 0 && !player.egg && hint_phase() != hint_shown;
+#endif
+        if (!changed) {
             continue;
         }
 

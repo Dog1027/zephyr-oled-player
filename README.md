@@ -122,7 +122,8 @@ Options in `app/Kconfig` can be set in `app/prj.conf` or with `-D` (e.g. `just b
 | `CONFIG_APP_EASTER_EGGn_FRAME` | `0` | Start frame of egg n (1–3) |
 | `CONFIG_APP_EASTER_EGGn_REVERSE` | `y` / `n` / `n` | Egg n starts when reversing (`y`) or playing forward (`n`) from it |
 | `CONFIG_APP_EASTER_EGGn_RESUME_FRAME` | `-1` | Frame to continue at after egg n (`-1`: right after the frames it covers) |
-| `CONFIG_APP_START_HINT` | `y` | Right arrow in the top-right corner on the power-on frame 0 |
+| `CONFIG_APP_START_HINT` | `y` | `>` then `>>` in the top-right corner on the power-on frame 0 |
+| `CONFIG_APP_START_HINT_STEP_MS` | `300` | How long each step of the hint is shown |
 | `CONFIG_APP_AUTOPLAY` | `n` | Ignore touch and ping-pong through the animation |
 | `CONFIG_APP_TEST_PATTERN` | `n` | Use the test pattern even if an animation is in flash |
 | `CONFIG_APP_TOUCH_PRESS_PCT` | `15` | Press threshold, % above baseline |
